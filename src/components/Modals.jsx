@@ -1644,6 +1644,13 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 const LOCAL_CHANGELOGS = {
+  "v2.8.5": `### Versão 2.8.5
+
+**A tela do amigo não trava mais enquanto você joga**
+- Com o VozLab num monitor e um jogo no outro, o Windows tratava o VozLab como "app de fundo": baixava a prioridade e ligava o modo de eficiência, e a tela que você assistia travava.
+- Agora, enquanto você está numa sala assistindo ou transmitindo, o VozLab roda com **prioridade acima do normal** e sem o modo de eficiência, igual ao Discord. Ao sair da sala, tudo volta ao normal.
+- O vídeo recebido ganhou uma **folga pequena (150 ms)**: um pacote atrasado (jogo pesado, Wi-Fi, Radmin) vira um atraso que não se percebe, em vez de uma travada.
+`,
   "v2.8.4": `### Versão 2.8.4
 
 **Microfone do Windows não fica mais preso no CABLE**

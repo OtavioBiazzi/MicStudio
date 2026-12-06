@@ -84,7 +84,13 @@ let preparedMedia = { avatarKey: "", avatar: "", bannerKey: "", banner: "" };
 // ---------- estado ----------
 function reportStatus() {
   const inRoom = state.phase === "room" || state.phase === "joining";
-  const status = { mode: inRoom ? "room" : "idle", live: Boolean(state.share), roomName: state.room?.name || "", members: state.members.length };
+  const status = {
+    mode: inRoom ? "room" : "idle",
+    live: Boolean(state.share),
+    watching: Object.keys(state.streams || {}).length,
+    roomName: state.room?.name || "",
+    members: state.members.length
+  };
   const signature = JSON.stringify(status);
   if (signature === lastStatusSignature) return;
   lastStatusSignature = signature;
@@ -842,8 +848,13 @@ export async function watch(memberId) {
   wantToWatch.add(member.clientId);
   const pc = new RTCPeerConnection({ iceServers: [] });
   const videoTransceiver = pc.addTransceiver("video", { direction: "recvonly" });
-  pc.addTransceiver("audio", { direction: "recvonly" });
+  const audioTransceiver = pc.addTransceiver("audio", { direction: "recvonly" });
   preferH264(videoTransceiver);
+  // Uma folga pequena (150 ms) no video recebido, como o Discord: um pacote atrasado (jogo pesado, Wi-Fi, Radmin)
+  // vira um atraso imperceptivel em vez de uma travada.
+  for (const receiver of [videoTransceiver.receiver, audioTransceiver.receiver]) {
+    try { if ("jitterBufferTarget" in receiver) receiver.jitterBufferTarget = 150; } catch {}
+  }
   const stream = new MediaStream();
   const peer = { pc, pendingIce: [], bytes: { value: 0, at: 0 }, clientId: member.clientId };
   incoming.set(memberId, peer);

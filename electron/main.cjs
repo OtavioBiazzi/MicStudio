@@ -8,7 +8,14 @@ const hotkeyRepeatGuard = createRepeatGuard();
 const screenShare = require("./screenshare.cjs");
 // Compartilhar tela: sem isto o Chromium esconde o IP local do WebRTC atras de um nome ".local" que nao resolve
 // pelo Radmin/Hamachi, e a conexao entre os amigos nao fecha.
-app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
+// - CalculateNativeWinOcclusion / UseEcoQoSForBackgroundProcess: com um jogo em primeiro plano, o Windows marcava a
+//   janela do VozLab (no outro monitor) como "de fundo": o Chromium baixava a prioridade e o modo de eficiencia do
+//   Windows (EcoQoS) segurava a decodificacao, e a tela do amigo travava. O Discord tambem nao deixa isso acontecer.
+// Tudo numa linha so: chamar appendSwitch("disable-features") duas vezes faz a segunda apagar a primeira.
+app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion,UseEcoQoSForBackgroundProcess");
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("disable-background-timer-throttling");
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 
 const ROOT = __dirname.endsWith("electron") ? path.join(__dirname, "..") : process.cwd();
 const API = "http://127.0.0.1:38717";
@@ -1312,6 +1319,20 @@ ipcMain.handle("screen:discover-start", () => {
 
 ipcMain.handle("screen:discover-stop", () => stopScreenDiscovery());
 
+let streamPriorityOn = false;
+function setStreamPriority(on) {
+  // Ligado, aplica de novo a cada aviso: processos que o Chromium abriu depois tambem sobem.
+  if (!on && !streamPriorityOn) return;
+  streamPriorityOn = on;
+  const os = require("os");
+  const level = on ? os.constants.priority.PRIORITY_ABOVE_NORMAL : os.constants.priority.PRIORITY_NORMAL;
+  for (const metric of app.getAppMetrics()) {
+    // Browser = processo principal, Tab = interface, GPU = desenho/decodificacao, Utility = audio/rede.
+    if (!["Browser", "Tab", "GPU", "Utility"].includes(metric.type)) continue;
+    try { os.setPriority(metric.pid, level); } catch (_) {}
+  }
+}
+
 ipcMain.handle("screen:status", (_event, status = {}) => {
   const mode = status.mode === "room" ? "room" : "idle";
   screenStatus = {
@@ -1322,6 +1343,9 @@ ipcMain.handle("screen:status", (_event, status = {}) => {
   };
   screenShareActive = mode !== "idle";
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.setBackgroundThrottling(!screenShareActive);
+  // Assistindo ou transmitindo: o app (interface, GPU e audio) roda com prioridade acima do normal, para o jogo em
+  // primeiro plano nao roubar o tempo da decodificacao da tela.
+  setStreamPriority(mode === "room" && (Boolean(status.live) || Number(status.watching) > 0));
   if (screenShareActive) clearTimeout(uiSleepTimer);
   else if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) scheduleUiSleep();
   refreshTrayForScreenShare();

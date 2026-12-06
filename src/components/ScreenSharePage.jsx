@@ -64,7 +64,23 @@ function statText(stats) {
   if (stats.width) parts.push(`${stats.width}×${stats.height}`);
   parts.push(`${stats.fps} fps`);
   if (stats.pingMs != null) parts.push(`${stats.pingMs} ms`);
+  if (stats.lossPct >= 1) parts.push(`${stats.lossPct}% perdido`);
   return parts.join(" · ");
+}
+
+const SIGNAL_TEXT = {
+  good: "Conexão boa",
+  ok: "Conexão instável: pode travar um pouco",
+  bad: "Conexão ruim (Radmin/internet). A qualidade baixa sozinha para não travar."
+};
+
+function SignalBars({ quality }) {
+  if (!quality) return null;
+  return (
+    <span className={`rmSignal ${quality}`} title={SIGNAL_TEXT[quality]} aria-label={SIGNAL_TEXT[quality]}>
+      <i /><i /><i />
+    </span>
+  );
 }
 
 // ---------- guia ----------
@@ -682,7 +698,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, onVolume, onMute, on
   );
 }
 
-function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, audioSources = [], onOpenProfile }) {
+function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, audioSources = [], reduced = false, onOpenProfile }) {
   const tileRef = useRef(null);
   const volumeKey = member.clientId || member.id;
   const [volume, setVolume] = useState(() => readVolume(volumeKey));
@@ -731,7 +747,8 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
         <span className="rmTileName">
           <span className="rmLivePill small"><span className="ssDot" /> AO VIVO</span>
           <b>{own ? "Você" : member.name}</b>
-          <small>{own ? `${watchers} assistindo${audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}` : statText(stream?.stats)}</small>
+          {!own && <SignalBars quality={stream?.stats?.quality} />}
+          <small>{own ? `${watchers} assistindo${audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}${reduced ? " · conexão ruim, qualidade reduzida" : ""}` : statText(stream?.stats)}</small>
         </span>
         {hasAudio && (
           <span className="ssVolume">
@@ -785,6 +802,7 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
     own: tile.own,
     watchers: share.watchers.length,
     audioSources: tile.own ? share.share?.audioSources || [] : [],
+    reduced: tile.own ? Boolean(share.share?.reduced) : false,
     onFocus: setFocus,
     onOpenProfile
   });

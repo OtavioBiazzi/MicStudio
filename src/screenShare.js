@@ -801,6 +801,29 @@ export async function saveImageToDisk(attachment) {
 }
 
 // ---------- WebRTC ----------
+// Som da transmissao em estereo e com mais qualidade (o padrao do navegador e mono ~32 kbps, feito para voz).
+// useinbandfec: cada pacote leva um "resumo" do anterior, entao um pacote perdido (Radmin ruim) nao vira estalo.
+const OPUS_PARAMS = { stereo: "1", "sprop-stereo": "1", maxaveragebitrate: "128000", useinbandfec: "1" };
+export function tuneOpus(sdp) {
+  if (typeof sdp !== "string") return sdp;
+  const eol = sdp.includes("\r\n") ? "\r\n" : "\n";
+  const match = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
+  if (!match) return sdp;
+  const pt = match[1];
+  const fmtp = new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`);
+  const merge = (current = "") => {
+    const params = new Map();
+    for (const part of current.split(";")) {
+      const [key, ...rest] = part.trim().split("=");
+      if (key) params.set(key, rest.join("="));
+    }
+    for (const [key, value] of Object.entries(OPUS_PARAMS)) params.set(key, value);
+    return [...params].map(([key, value]) => (value === "" ? key : `${key}=${value}`)).join(";");
+  };
+  if (fmtp.test(sdp)) return sdp.replace(fmtp, (_line, current) => `a=fmtp:${pt} ${merge(current)}`);
+  return sdp.replace(match[0], `${match[0]}${eol}a=fmtp:${pt} ${merge()}`);
+}
+
 function preferH264(transceiver) {
   try {
     const codecs = RTCRtpReceiver.getCapabilities?.("video")?.codecs;
@@ -832,7 +855,7 @@ function handleSignal(from, data) {
   else if (data.kind === "answer") {
     const peer = incoming.get(from);
     if (!peer) return;
-    peer.pc.setRemoteDescription({ type: "answer", sdp: data.sdp }).then(() => flushIce(peer)).catch(() => closeIncoming(from, "Não deu para abrir essa tela."));
+    peer.pc.setRemoteDescription({ type: "answer", sdp: tuneOpus(data.sdp) }).then(() => flushIce(peer)).catch(() => closeIncoming(from, "Não deu para abrir essa tela."));
   } else if (data.kind === "ice") {
     const peer = data.to === "watcher" ? incoming.get(from) : outgoing.get(from);
     if (peer) addRemoteIce(peer, data.candidate);
@@ -856,7 +879,7 @@ export async function watch(memberId) {
     try { if ("jitterBufferTarget" in receiver) receiver.jitterBufferTarget = 150; } catch {}
   }
   const stream = new MediaStream();
-  const peer = { pc, pendingIce: [], bytes: { value: 0, at: 0 }, clientId: member.clientId };
+  const peer = { pc, pendingIce: [], bytes: { value: 0, at: 0, lost: 0, received: 0, freezes: 0 }, clientId: member.clientId };
   incoming.set(memberId, peer);
   patchStream(memberId, { status: "connecting", stream, stats: null, hasAudio: false });
   pc.ontrack = (event) => {
@@ -872,7 +895,7 @@ export async function watch(memberId) {
   try {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    signal(memberId, { kind: "offer", sdp: pc.localDescription.sdp });
+    signal(memberId, { kind: "offer", sdp: tuneOpus(pc.localDescription.sdp) });
   } catch {
     closeIncoming(memberId, "Não deu para abrir essa tela.");
   }
@@ -921,7 +944,7 @@ async function answerWatcher(from, data) {
     return;
   }
   const pc = new RTCPeerConnection({ iceServers: [] });
-  const peer = { pc, videoSender: null, audioSender: null, pendingIce: [] };
+  const peer = { pc, videoSender: null, audioSender: null, pendingIce: [], level: 0, badFor: 0, goodFor: 0 };
   outgoing.set(from, peer);
   pc.onicecandidate = (event) => { if (event.candidate) signal(from, { kind: "ice", to: "watcher", candidate: event.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => {
@@ -930,7 +953,7 @@ async function answerWatcher(from, data) {
     syncWatchers();
   };
   try {
-    await pc.setRemoteDescription({ type: "offer", sdp: data.sdp });
+    await pc.setRemoteDescription({ type: "offer", sdp: tuneOpus(data.sdp) });
     await flushIce(peer);
     const video = share.stream.getVideoTracks()[0] || null;
     const audio = share.stream.getAudioTracks()[0] || null;
@@ -939,18 +962,23 @@ async function answerWatcher(from, data) {
       if (kind === "video") {
         await transceiver.sender.replaceTrack(video);
         transceiver.direction = "sendonly";
+        // Video e som no MESMO grupo (msid): so assim quem assiste sincroniza a boca com a imagem. Sem isso cada um
+        // tocava no seu tempo e o som chegava antes/depois da tela.
+        try { transceiver.sender.setStreams?.(share.stream); } catch {}
         peer.videoSender = transceiver.sender;
       } else if (kind === "audio") {
         // Mesmo sem som agora, o canal fica pronto: ligar o som depois nao precisa reconectar.
         await transceiver.sender.replaceTrack(audio);
         transceiver.direction = "sendonly";
+        try { transceiver.sender.setStreams?.(share.stream); } catch {}
         peer.audioSender = transceiver.sender;
       }
     }
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    signal(from, { kind: "answer", sdp: pc.localDescription.sdp });
-    await applyEncoding(peer.videoSender, streamPreset(share.resolution, share.fps));
+    signal(from, { kind: "answer", sdp: tuneOpus(pc.localDescription.sdp) });
+    await applyEncoding(peer.videoSender, streamPreset(share.resolution, share.fps), peer.level);
+    await applyAudioEncoding(peer.audioSender);
   } catch {
     closeOutgoing(from);
     return;
@@ -981,16 +1009,84 @@ function closeAllPeers() {
   }
 }
 
-async function applyEncoding(sender, preset = streamPreset()) {
+// Degraus da qualidade automatica (conexao ruim): menos dados por segundo, depois menos resolucao, depois menos FPS.
+export const ADAPT_LEVELS = [
+  { bitrate: 1, scale: 1, fps: 1 },
+  { bitrate: 0.6, scale: 1, fps: 1 },
+  { bitrate: 0.4, scale: 1.5, fps: 0.75 },
+  { bitrate: 0.25, scale: 2, fps: 0.5 }
+];
+
+export function adaptedEncoding(preset, level = 0) {
+  const step = ADAPT_LEVELS[Math.max(0, Math.min(ADAPT_LEVELS.length - 1, level))];
+  return {
+    maxBitrate: Math.round(preset.bitrate * step.bitrate),
+    scaleResolutionDownBy: step.scale,
+    maxFramerate: Math.max(15, Math.round(preset.fps * step.fps))
+  };
+}
+
+async function applyEncoding(sender, preset = streamPreset(), level = 0) {
   if (!sender) return;
   try {
     const params = sender.getParameters();
     params.encodings = params.encodings?.length ? params.encodings : [{}];
-    params.encodings[0].maxBitrate = preset.bitrate;
-    params.encodings[0].maxFramerate = preset.fps;
+    Object.assign(params.encodings[0], adaptedEncoding(preset, level));
     params.degradationPreference = preset.fps >= 60 ? "maintain-framerate" : "balanced";
     await sender.setParameters(params);
   } catch {}
+}
+
+// O som passa na frente do video quando a rede aperta: imagem pior e aceitavel, som picotando nao.
+async function applyAudioEncoding(sender) {
+  if (!sender) return;
+  try {
+    const params = sender.getParameters();
+    params.encodings = params.encodings?.length ? params.encodings : [{}];
+    params.encodings[0].maxBitrate = 128000;
+    params.encodings[0].priority = "high";
+    params.encodings[0].networkPriority = "high";
+    await sender.setParameters(params);
+  } catch {}
+}
+
+// Decide o proximo degrau olhando perda de pacotes e ping de quem assiste. Desce rapido (3 s ruins) e sobe devagar
+// (10 s bons), para nao ficar sobe-e-desce.
+export function nextAdaptLevel(peer, { lost = 0, rttMs = 0 } = {}) {
+  const bad = lost >= 0.06 || rttMs >= 350;
+  const good = lost < 0.02 && rttMs < 200;
+  peer.badFor = bad ? (peer.badFor || 0) + 1 : 0;
+  peer.goodFor = good ? (peer.goodFor || 0) + 1 : 0;
+  let level = peer.level || 0;
+  if (peer.badFor >= 3 && level < ADAPT_LEVELS.length - 1) {
+    level += 1;
+    peer.badFor = 0;
+  } else if (peer.goodFor >= 10 && level > 0) {
+    level -= 1;
+    peer.goodFor = 0;
+  }
+  return level;
+}
+
+async function adaptWatcher(peer) {
+  if (!peer.videoSender || peer.pc.connectionState !== "connected" || !state.share) return;
+  const report = await peer.pc.getStats();
+  let lost = 0;
+  let rttMs = 0;
+  report.forEach((item) => {
+    if (item.type === "remote-inbound-rtp" && item.kind === "video") {
+      lost = Math.max(lost, Number(item.fractionLost) || 0);
+      if (item.roundTripTime != null) rttMs = Math.max(rttMs, item.roundTripTime * 1000);
+    }
+    if (item.type === "candidate-pair" && (item.nominated || item.selected) && item.state === "succeeded" && item.currentRoundTripTime != null) {
+      rttMs = Math.max(rttMs, item.currentRoundTripTime * 1000);
+    }
+  });
+  const level = nextAdaptLevel(peer, { lost, rttMs });
+  if (level !== peer.level) {
+    peer.level = level;
+    await applyEncoding(peer.videoSender, streamPreset(state.share.resolution, state.share.fps), level);
+  }
 }
 
 async function captureVideo(sourceId, preset) {
@@ -1030,9 +1126,10 @@ class VozLabTap extends AudioWorkletProcessor {
         this.w = (this.w + 1) % this.size;
         if (this.n < this.size) this.n++; else this.r = (this.r + 1) % this.size;
       }
-      const tooMuch = 48000 * 2 * 0.25;
+      // Guarda no maximo 120 ms (antes 250 ms): o som nao fica atras da imagem.
+      const tooMuch = 48000 * 2 * 0.12;
       if (this.n > tooMuch) {
-        let drop = this.n - Math.round(48000 * 2 * 0.06);
+        let drop = this.n - Math.round(48000 * 2 * 0.04);
         drop -= drop % 2;
         this.r = (this.r + drop) % this.size;
         this.n -= drop;
@@ -1043,7 +1140,7 @@ class VozLabTap extends AudioWorkletProcessor {
     const left = outputs[0][0];
     const right = outputs[0][1] || left;
     if (!this.primed) {
-      if (this.n >= 48000 * 2 * 0.06) this.primed = true;
+      if (this.n >= 48000 * 2 * 0.04) this.primed = true;
       else { left.fill(0); right.fill(0); return true; }
     }
     for (let i = 0; i < left.length; i++) {
@@ -1169,7 +1266,7 @@ export async function startShare({ sourceId, sourceName, isScreen = true, resolu
   for (const peer of outgoing.values()) {
     try { await peer.videoSender?.replaceTrack(video); } catch {}
     try { await peer.audioSender?.replaceTrack(audio); } catch {}
-    await applyEncoding(peer.videoSender, preset);
+    await applyEncoding(peer.videoSender, preset, peer.level);
   }
   watchTrackEnd(stream);
   old?.getVideoTracks().forEach((track) => track.stop());
@@ -1207,15 +1304,32 @@ async function readStats(pc, bytes) {
   if (!rtp) return null;
   const now = performance.now();
   const kbps = bytes.at && rtp.bytesReceived >= bytes.value ? Math.round(((rtp.bytesReceived - bytes.value) * 8) / (now - bytes.at)) : 0;
+  const lostNow = Math.max(0, (rtp.packetsLost || 0) - (bytes.lost || 0));
+  const receivedNow = Math.max(0, (rtp.packetsReceived || 0) - (bytes.received || 0));
+  const froze = bytes.at ? (rtp.freezeCount || 0) > (bytes.freezes || 0) : false;
   bytes.value = rtp.bytesReceived;
   bytes.at = now;
+  bytes.lost = rtp.packetsLost || 0;
+  bytes.received = rtp.packetsReceived || 0;
+  bytes.freezes = rtp.freezeCount || 0;
+  const lossPct = lostNow + receivedNow ? Math.round((lostNow / (lostNow + receivedNow)) * 1000) / 10 : 0;
+  const pingMs = pair?.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null;
   return {
     fps: Math.round(rtp.framesPerSecond || 0),
     width: rtp.frameWidth || 0,
     height: rtp.frameHeight || 0,
     kbps,
-    pingMs: pair?.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null
+    pingMs,
+    lossPct,
+    quality: connectionQuality({ lossPct, pingMs, froze })
   };
+}
+
+// "good" | "ok" | "bad": vira as barrinhas de sinal no canto da tela.
+export function connectionQuality({ lossPct = 0, pingMs = null, froze = false } = {}) {
+  if (lossPct >= 6 || (pingMs != null && pingMs >= 350) || froze) return "bad";
+  if (lossPct >= 1.5 || (pingMs != null && pingMs >= 150)) return "ok";
+  return "good";
 }
 
 function ensureStats() {
@@ -1231,6 +1345,13 @@ function ensureStats() {
         const stats = await readStats(peer.pc, peer.bytes);
         if (stats && incoming.get(id) === peer) patchStream(id, peer.pc.connectionState === "connected" ? { stats, status: "live" } : { stats });
       } catch {}
+    }
+    for (const peer of outgoing.values()) {
+      try { await adaptWatcher(peer); } catch {}
+    }
+    if (state.share) {
+      const reduced = [...outgoing.values()].some((peer) => peer.level > 0);
+      if (Boolean(state.share.reduced) !== reduced) setState({ share: { ...state.share, reduced } });
     }
     syncWatchers();
   }, 1000);

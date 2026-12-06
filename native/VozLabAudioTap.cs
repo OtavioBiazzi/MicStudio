@@ -346,8 +346,8 @@ namespace VozLab
                 }
                 count -= take;
                 if (take < samples) Primed = false;
-                // Se acumulou demais (atraso), pula para perto do fim.
-                int limit = Rate * Channels / 5;
+                // Se acumulou demais (atraso), pula para perto do fim. 100 ms no maximo: som junto com a imagem.
+                int limit = Rate * Channels / 10;
                 if (count > limit)
                 {
                     int drop = count - Rate * Channels / 25;

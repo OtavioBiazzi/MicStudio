@@ -1644,6 +1644,23 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 const LOCAL_CHANGELOGS = {
+  "v2.9.0": `### Versão 2.9.0
+
+**Som e imagem juntos no compartilhamento de tela**
+- O som e o vídeo da transmissão agora vão "amarrados": quem assiste sincroniza a boca com a imagem, como no Discord. Antes cada um tocava no seu tempo e o som chegava fora de hora.
+- O som do app/PC passou a ficar no máximo ~100 ms guardado (antes até 250 ms), então ele não fica mais atrás da tela.
+
+**Som melhor na transmissão**
+- O som do jogo/vídeo agora vai em **estéreo e com 128 kbps** (antes era mono, com qualidade de chamada de voz).
+- Proteção contra pacote perdido: com o Radmin ruim, um pedaço perdido não vira mais estalo.
+- Quando a rede aperta, o **som tem prioridade** sobre a imagem: a imagem pode piorar um pouco, mas o som não picota.
+
+**Conexão ruim (Radmin) não destrói mais a transmissão**
+- **Qualidade automática:** se a conexão com quem assiste ficar ruim (pacotes perdidos ou ping alto), o VozLab baixa sozinho a qualidade para essa pessoa, em degraus (menos dados, depois menos resolução, depois menos FPS). Quando a conexão melhora, ela volta aos poucos. Cada pessoa recebe a qualidade que a conexão dela aguenta.
+- **Barrinhas de sinal** no canto de cada tela que você assiste (verde = boa, amarela = instável, vermelha = ruim), e a porcentagem de pacotes perdidos aparece junto do FPS e do ping.
+- Quem transmite vê o aviso "conexão ruim, qualidade reduzida" quando isso acontece.
+- Dica: a qualidade e o estéreo funcionam melhor quando os dois estão na 2.9.0.
+`,
   "v2.8.5": `### Versão 2.8.5
 
 **A tela do amigo não trava mais enquanto você joga**

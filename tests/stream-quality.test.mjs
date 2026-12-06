@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { tuneOpus, adaptedEncoding, nextAdaptLevel, connectionQuality, streamPreset } from "../src/screenShare.js";
+
+const OFFER = [
+  "v=0",
+  "m=audio 9 UDP/TLS/RTP/SAVPF 111 63",
+  "a=rtpmap:111 opus/48000/2",
+  "a=fmtp:111 minptime=10;useinbandfec=1",
+  "a=rtpmap:63 red/48000/2",
+  ""
+].join("\r\n");
+
+test("som da transmissao vai em estereo, com mais qualidade e protecao contra perda", () => {
+  const sdp = tuneOpus(OFFER);
+  const line = sdp.split("\r\n").find((item) => item.startsWith("a=fmtp:111"));
+  assert.match(line, /minptime=10/);
+  assert.match(line, /stereo=1/);
+  assert.match(line, /sprop-stereo=1/);
+  assert.match(line, /maxaveragebitrate=128000/);
+  assert.equal(line.match(/useinbandfec/g).length, 1);
+  assert.equal(tuneOpus(sdp), sdp, "aplicar duas vezes nao muda nada");
+});
+
+test("cria a linha do opus quando ela nao existe e ignora SDP sem opus", () => {
+  const sdp = tuneOpus("m=audio 9 RTP 111\r\na=rtpmap:111 opus/48000/2\r\n");
+  assert.match(sdp, /a=rtpmap:111 opus\/48000\/2\r\na=fmtp:111 stereo=1;/);
+  assert.equal(tuneOpus("m=video 9 RTP 96\r\n"), "m=video 9 RTP 96\r\n");
+});
+
+test("qualidade automatica desce rapido com conexao ruim e sobe devagar", () => {
+  const peer = { level: 0 };
+  for (let i = 0; i < 2; i++) assert.equal(nextAdaptLevel(peer, { lost: 0.1, rttMs: 40 }), 0);
+  peer.level = nextAdaptLevel(peer, { lost: 0.1, rttMs: 40 });
+  assert.equal(peer.level, 1);
+  for (let i = 0; i < 9; i++) peer.level = nextAdaptLevel(peer, { lost: 0, rttMs: 30 });
+  assert.equal(peer.level, 1, "ainda nao: precisa de 10 s bons");
+  peer.level = nextAdaptLevel(peer, { lost: 0, rttMs: 30 });
+  assert.equal(peer.level, 0);
+  peer.level = 3;
+  for (let i = 0; i < 6; i++) peer.level = nextAdaptLevel(peer, { lost: 0, rttMs: 500 });
+  assert.equal(peer.level, 3, "nunca passa do ultimo degrau");
+});
+
+test("cada degrau baixa bitrate, resolucao e fps sem passar do minimo", () => {
+  const preset = streamPreset("1080", 60);
+  const full = adaptedEncoding(preset, 0);
+  assert.deepEqual(full, { maxBitrate: preset.bitrate, scaleResolutionDownBy: 1, maxFramerate: 60 });
+  const worst = adaptedEncoding(preset, 3);
+  assert.ok(worst.maxBitrate < full.maxBitrate / 3);
+  assert.equal(worst.scaleResolutionDownBy, 2);
+  assert.equal(worst.maxFramerate, 30);
+  assert.equal(adaptedEncoding(streamPreset("720", 15), 3).maxFramerate, 15);
+});
+
+test("barrinhas de sinal", () => {
+  assert.equal(connectionQuality({ lossPct: 0, pingMs: 30 }), "good");
+  assert.equal(connectionQuality({ lossPct: 2, pingMs: 30 }), "ok");
+  assert.equal(connectionQuality({ lossPct: 0, pingMs: 200 }), "ok");
+  assert.equal(connectionQuality({ lossPct: 8, pingMs: 30 }), "bad");
+  assert.equal(connectionQuality({ lossPct: 0, pingMs: 30, froze: true }), "bad");
+});

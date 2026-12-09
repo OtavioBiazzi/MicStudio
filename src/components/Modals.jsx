@@ -1644,6 +1644,14 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 const LOCAL_CHANGELOGS = {
+  "v2.9.1": `### Versão 2.9.1
+
+**Ocultar a prévia da sua própria tela**
+- Quando você compartilha a tela, agora dá para parar de ver a sua própria transmissão, igual ao Discord: clique no **olhinho** na barra da sua tela (ou clique com o botão direito nela → **Ocultar a prévia**).
+- Só some aqui no seu PC: **quem assiste continua vendo a sua tela normalmente**.
+- De quebra, o VozLab deixa de desenhar o vídeo da sua tela, o que alivia a placa de vídeo enquanto você joga.
+- A escolha fica salva para as próximas vezes. Para ver de novo, clique em **Mostrar a prévia**.
+`,
   "v2.9.0": `### Versão 2.9.0
 
 **Som e imagem juntos no compartilhamento de tela**

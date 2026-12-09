@@ -660,7 +660,17 @@ function closePopout(member) {
   try { win?.close(); } catch {}
 }
 
-function TileMenu({ x, y, member, own, live, volume, muted, onVolume, onMute, onFullscreen, onPopout, onProfile, onClose }) {
+// Esconder a previa da propria tela (igual ao Discord). So deixa de desenhar no seu PC: quem assiste continua vendo
+// normal. De quebra economiza a placa de video enquanto voce joga.
+const OWN_PREVIEW_KEY = "vozlab.hideOwnPreview";
+function readHideOwnPreview() {
+  try { return localStorage.getItem(OWN_PREVIEW_KEY) === "1"; } catch { return false; }
+}
+function saveHideOwnPreview(hidden) {
+  try { localStorage.setItem(OWN_PREVIEW_KEY, hidden ? "1" : "0"); } catch {}
+}
+
+function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTogglePreview, onVolume, onMute, onFullscreen, onPopout, onProfile, onClose }) {
   const ref = useRef(null);
   useEffect(() => {
     const close = (event) => { if (!ref.current?.contains(event.target)) onClose(); };
@@ -686,8 +696,9 @@ function TileMenu({ x, y, member, own, live, volume, muted, onVolume, onMute, on
         </div>
       )}
       {!own && live?.audio && <button onClick={onMute}>{muted ? <SpeakerSimpleHigh size={15} /> : <SpeakerSlash size={15} />} {muted ? "Ativar o som" : "Silenciar"}</button>}
-      <button onClick={onFullscreen}><CornersOut size={15} /> Tela cheia</button>
-      <button onClick={onPopout}><PictureInPicture size={15} /> Abrir em janela fixa</button>
+      {own && <button onClick={onTogglePreview}>{previewHidden ? <Eye size={15} /> : <EyeSlash size={15} />} {previewHidden ? "Mostrar a prévia" : "Ocultar a prévia"}</button>}
+      {!(own && previewHidden) && <button onClick={onFullscreen}><CornersOut size={15} /> Tela cheia</button>}
+      {!(own && previewHidden) && <button onClick={onPopout}><PictureInPicture size={15} /> Abrir em janela fixa</button>}
       {!own && <button onClick={onProfile}><UserCircle size={15} /> Ver perfil</button>}
       {own ? (
         <button className="danger" onClick={() => { stopShare(); onClose(); }}><StopCircle size={15} /> Parar de compartilhar</button>
@@ -705,8 +716,16 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   const [muted, setMuted] = useState(false);
   const [menu, setMenu] = useState(null);
   const [idle, setIdle] = useState(false);
+  const [previewHidden, setPreviewHidden] = useState(() => own && readHideOwnPreview());
   const idleTimer = useRef(null);
   const mediaStream = stream?.stream || null;
+  const hideVideo = own && previewHidden;
+  const togglePreview = () => {
+    const next = !previewHidden;
+    setPreviewHidden(next);
+    saveHideOwnPreview(next);
+    if (next) closePopout(member);
+  };
   // Igual ao Discord: com o mouse parado em cima da tela, os botoes e o cursor somem.
   const wake = () => {
     setIdle(false);
@@ -740,7 +759,15 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       onMouseLeave={() => { clearTimeout(idleTimer.current); setIdle(false); }}
       onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
     >
-      {mediaStream && <VideoView stream={mediaStream} className="rmVideo" muted onDoubleClick={fullscreen} />}
+      {mediaStream && !hideVideo && <VideoView stream={mediaStream} className="rmVideo" muted onDoubleClick={fullscreen} />}
+      {hideVideo && (
+        <div className="rmOwnHidden">
+          <Avatar name={member.name} seed={member.clientId} profile={member.profile} size={focused ? 64 : 34} live />
+          <b>Você está ao vivo</b>
+          {focused && <small>A prévia está oculta só aqui. Quem assiste continua vendo a sua tela normalmente.</small>}
+          <button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); togglePreview(); }}><Eye size={15} /> Mostrar a prévia</button>
+        </div>
+      )}
       {status === "connecting" && <div className="rmTileWait"><span className="ssSpinner" /> Abrindo a tela de {member.name}...</div>}
       {status === "error" && <div className="rmTileWait error">{stream.error}</div>}
       <div className="rmTileBar" onClick={(e) => e.stopPropagation()}>
@@ -758,8 +785,13 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
             <input type="range" min={0} max={2} step={0.05} value={muted ? 0 : Math.min(2, volume)} onChange={(e) => changeVolume(Number(e.target.value))} aria-label="Volume" title="Até 200% aqui; clique com o botão direito para ir até 1000%" style={{ "--fill": `${((muted ? 0 : Math.min(2, volume)) / 2) * 100}%` }} />
           </span>
         )}
-        <button className="ssIconBtn light" onClick={() => openPopout(member, mediaStream)} title="Abrir em janela fixa" aria-label="Abrir em janela fixa"><PictureInPicture size={17} /></button>
-        <button className="ssIconBtn light" onClick={fullscreen} title="Tela cheia (ou clique duas vezes)" aria-label="Tela cheia"><CornersOut size={17} /></button>
+        {own && (
+          <button className="ssIconBtn light" onClick={togglePreview} title={previewHidden ? "Mostrar a prévia da sua tela" : "Ocultar a prévia da sua tela (quem assiste continua vendo)"} aria-label={previewHidden ? "Mostrar a prévia" : "Ocultar a prévia"}>
+            {previewHidden ? <Eye size={17} /> : <EyeSlash size={17} />}
+          </button>
+        )}
+        {!hideVideo && <button className="ssIconBtn light" onClick={() => openPopout(member, mediaStream)} title="Abrir em janela fixa" aria-label="Abrir em janela fixa"><PictureInPicture size={17} /></button>}
+        {!hideVideo && <button className="ssIconBtn light" onClick={fullscreen} title="Tela cheia (ou clique duas vezes)" aria-label="Tela cheia"><CornersOut size={17} /></button>}
         {!own && <button className="ssIconBtn light" onClick={() => unwatch(member.id)} title="Parar de assistir" aria-label="Parar de assistir"><X size={16} /></button>}
       </div>
       {menu && (
@@ -771,6 +803,8 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
           live={member.live}
           volume={volume}
           muted={muted}
+          previewHidden={previewHidden}
+          onTogglePreview={() => { setMenu(null); togglePreview(); }}
           onVolume={changeVolume}
           onMute={() => setMuted((value) => !value)}
           onFullscreen={() => { setMenu(null); fullscreen(); }}

@@ -43,6 +43,8 @@ from .soundboard import (
     load_audio_mono,
     render_audio_file_edit,
     render_sound_for_playback,
+    loudness_gain,
+    should_level,
     resample_linear,
 )
 from .storage import atomic_write_json, load_json_with_backup
@@ -125,6 +127,12 @@ DEFAULT_APP_SETTINGS = {
     "ttsWidgetOpacity": 82,
     "shortcutFocusTtsWidget": "",
     "shortcutToggleScreenShare": "",
+    "shortcutStopSounds": "",
+    # Perfis trocam sozinhos quando o jogo/programa ligado a eles fica em primeiro plano.
+    "profileAutoSwitch": True,
+    # Nivelar volume: chave geral (desligada = recurso todo desligado) e o botao rapido "Nivelado".
+    "soundLevelingEnabled": True,
+    "evenSoundVolume": False,
     "keepTtsTextAfterSpeak": False,
     "ttsVolume": 100,
     "maxSoundboardStorage": 0,
@@ -1487,7 +1495,7 @@ class AppState:
         while True:
             time.sleep(2.0)
             try:
-                if not any(profile.get("processes") for profile in self.audio_profiles):
+                if not self.settings.get("profileAutoSwitch", True) or not any(profile.get("processes") for profile in self.audio_profiles):
                     self._last_foreground_exe = ""
                     continue
                 exe = audio_profiles.foreground_process_name()
@@ -1958,6 +1966,31 @@ class AppState:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         sf.write(output_path, np.nan_to_num(mix, nan=0.0, posinf=1.0, neginf=-1.0).astype(np.float32), sample_rate)
 
+    def level_sound(self, level_mode: str = "auto") -> bool:
+        return should_level(
+            level_mode,
+            enabled=bool(self.settings.get("soundLevelingEnabled", True)),
+            even_default=bool(self.settings.get("evenSoundVolume", False)),
+        )
+
+    def sound_level_gain(self, item: SoundItem, source: np.ndarray) -> float:
+        """Ganho do "volume igual nos sons", calculado uma vez por arquivo (fica guardado)."""
+        try:
+            stamp = Path(item.path).stat().st_mtime
+        except OSError:
+            stamp = 0.0
+        cache = getattr(self, "level_gain_cache", None)
+        if cache is None:
+            cache = self.level_gain_cache = {}
+        cached = cache.get(item.id)
+        if cached and cached[0] == stamp:
+            return cached[1]
+        gain = loudness_gain(source, int(self.engine.sample_rate or 48000))
+        if len(cache) > 2000:
+            cache.clear()
+        cache[item.id] = (stamp, gain)
+        return gain
+
     def load_sound_source(self, item: SoundItem) -> np.ndarray:
         path = Path(item.path)
         if not path.exists():
@@ -2016,7 +2049,9 @@ class AppState:
             volume=1.0,
             pitch_semitones=0.0,
             repeats=1,
-            sample_rate=sr
+            sample_rate=sr,
+            # Explorar Sons tambem nivela quando o botao "Nivelado" esta ligado.
+            level_gain=loudness_gain(audio, int(sr)) if self.level_sound("auto") else 1.0,
         )
         
         with self.lock:
@@ -2091,6 +2126,7 @@ class AppState:
             playback_speed = item.speed
         else:
             source = self.load_sound_source(item)
+            even = self.level_sound(item.level_mode)
             rendered = render_sound_for_playback(
                 source,
                 effective_volume,
@@ -2098,10 +2134,11 @@ class AppState:
                 item.repeats,
                 pitch_mode=item.pitch_mode,
                 speed=item.speed,
-                normalize=item.normalize,
+                normalize=item.normalize and not even,
                 fade_in_ms=item.fade_in_ms,
                 fade_out_ms=item.fade_out_ms,
                 sample_rate=self.engine.sample_rate,
+                level_gain=self.sound_level_gain(item, source) if even else 1.0,
             )
             playback_volume = effective_volume
             playback_speed = item.speed
@@ -2672,6 +2709,8 @@ class Handler(BaseHTTPRequestHandler):
             return STATE.runtime_snapshot()
         if path == "/api/profiles/foreground":
             return {"process": audio_profiles.foreground_process_name()}
+        if path == "/api/profiles/running":
+            return {"programs": audio_profiles.visible_window_processes()}
         if path == "/api/voice/notice-dismiss":
             STATE.voice_notice = ""
             return STATE.runtime_snapshot()
@@ -3347,6 +3386,7 @@ class Handler(BaseHTTPRequestHandler):
                 "output_route",
                 "shortcut",
                 "block_voice",
+                "level_mode",
             ):
                 if key in data:
                     setattr(item, key, data[key])

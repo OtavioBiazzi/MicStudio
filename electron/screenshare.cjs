@@ -183,6 +183,14 @@ function cleanAttachment(value) {
   };
 }
 
+// Resposta a uma mensagem: so um resumo curto da original (id, nome e trecho do texto).
+function cleanReply(value) {
+  if (!value || typeof value !== "object") return null;
+  const id = cleanText(value.id, 64);
+  if (!id) return null;
+  return { id, name: cleanText(value.name, 40) || "Alguém", text: cleanText(value.text, 120) };
+}
+
 function cleanLive(value) {
   if (!value || typeof value !== "object") return null;
   return {
@@ -303,11 +311,24 @@ function createRoomHub({ room, maxMembers = 10, hostAddress = () => localAddress
           const text = String(message.text ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, 500);
           const attachment = cleanAttachment(message.attachment);
           if (!text && !attachment) return;
-          const entry = { id: crypto.randomUUID(), from: member.id, name: member.name, text, at: Date.now(), ...(attachment ? { attachment } : {}) };
+          const replyTo = cleanReply(message.replyTo);
+          const entry = {
+            id: crypto.randomUUID(), from: member.id, clientId: member.clientId, name: member.name, text, at: Date.now(),
+            ...(attachment ? { attachment } : {}), ...(replyTo ? { replyTo } : {})
+          };
           chat.push(entry);
           if (chat.length > CHAT_HISTORY) chat.shift();
           trimHistoryMedia();
           broadcast({ t: "chat", message: entry });
+          return;
+        }
+        case "delete": {
+          // Cada um apaga so a propria mensagem (vale tambem depois de reconectar: compara o clientId).
+          const id = String(message.id || "");
+          const index = chat.findIndex((entry) => entry.id === id && (entry.from === member.id || (entry.clientId && entry.clientId === member.clientId)));
+          if (index < 0) return;
+          chat.splice(index, 1);
+          broadcast({ t: "chatDelete", id });
           return;
         }
         case "profile": {

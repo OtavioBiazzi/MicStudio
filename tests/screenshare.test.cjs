@@ -405,3 +405,38 @@ test("estatisticas do perfil vao para a sala so como numeros", async () => {
     await hub.close({ announce: false });
   }
 });
+
+test("chat: responder leva um resumo da original e cada um apaga so a propria mensagem", async () => {
+  const { hub, port } = await openHub();
+  try {
+    const ana = await connect(port, { name: "Ana", clientId: "a" });
+    await ana.next("welcome");
+    const bruno = await connect(port, { name: "Bruno", clientId: "b" });
+    await bruno.next("welcome");
+
+    ana.send({ t: "chat", text: "bora jogar?" });
+    const original = (await bruno.next("chat")).message;
+    assert.equal(original.clientId, "a");
+
+    bruno.send({ t: "chat", text: "bora", replyTo: { id: original.id, name: "Ana", text: "x".repeat(400), lixo: 1 } });
+    const reply = (await ana.next("chat", (m) => m.message.text === "bora")).message;
+    assert.deepEqual(reply.replyTo, { id: original.id, name: "Ana", text: "x".repeat(120) });
+
+    // Bruno nao apaga a mensagem da Ana
+    bruno.send({ t: "delete", id: original.id });
+    await assert.rejects(ana.next("chatDelete", () => true, 300));
+
+    // a Ana apaga a dela, mesmo depois de reconectar (outro id de membro, mesmo clientId)
+    ana.close();
+    const anaAgain = await connect(port, { name: "Ana", clientId: "a" });
+    const welcome = await anaAgain.next("welcome");
+    assert.ok(welcome.chat.some((m) => m.id === original.id));
+    anaAgain.send({ t: "delete", id: original.id });
+    assert.equal((await bruno.next("chatDelete")).id, original.id);
+    const late = await connect(port, { name: "Caio", clientId: "c" });
+    assert.ok(!(await late.next("welcome")).chat.some((m) => m.id === original.id), "quem entra depois nao ve a apagada");
+    for (const client of [anaAgain, bruno, late]) client.close();
+  } finally {
+    await hub.close({ announce: false });
+  }
+});

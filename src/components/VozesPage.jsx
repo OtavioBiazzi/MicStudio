@@ -19,7 +19,7 @@ import { controlsForVoice } from "../voiceControls";
 import { GlitchCommandControls } from "./GlitchCommandControls";
 import { ContextMenu } from "./ContextMenu";
 
-const voiceImageModules = import.meta.glob("../../assets/voices/*.png", { eager: true, import: "default" });
+const voiceImageModules = import.meta.glob("../../assets/voices/*.webp", { eager: true, import: "default" });
 const newVoiceIcons = {
   banana_caotica: WaveSine, bebe_revoltado: SpeakerHigh, desenho_emborrachado: WaveSine,
   voz_gelatina: WaveSine, palhaco_digital: Circuitry, dupla_desafinada: MusicNotes,

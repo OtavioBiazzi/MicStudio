@@ -413,7 +413,15 @@ function handleMessage(message) {
         chat: mergeChat(current.chat, [message.message]),
         unread: !chatVisible && !isMine(message.message) ? current.unread + 1 : current.unread
       }));
-      if (!isMine(message.message)) api()?.notify?.(`${message.message.name}: ${message.message.text}`);
+      if (!isMine(message.message)) {
+        const text = message.message.text || "mandou um anexo";
+        const mentioned = mentionsName(message.message.text, myName());
+        const repliedToMe = message.message.replyTo && state.chat.some((item) => item.id === message.message.replyTo.id && (item.from === state.me || item.clientId === myClientId()));
+        api()?.notify?.(mentioned ? `${message.message.name} marcou você: ${text}` : repliedToMe ? `${message.message.name} respondeu você: ${text}` : `${message.message.name}: ${text}`);
+      }
+      return;
+    case "chatDelete":
+      setState((current) => ({ chat: current.chat.filter((item) => item.id !== message.id) }));
       return;
     case "signal":
       handleSignal(message.from, message.data);
@@ -587,10 +595,32 @@ export async function leaveRoom(reason = "") {
   setState({ ...lobbyState, rooms: state.rooms, error: reason });
 }
 
-export function sendChat(text) {
+export function sendChat(text, { replyTo = null } = {}) {
   const clean = String(text || "").trim();
   if (!clean) return;
-  send({ t: "chat", text: clean.slice(0, 500) });
+  const reply = replyTo?.id
+    ? { id: String(replyTo.id), name: String(replyTo.name || "").slice(0, 40), text: String(replyTo.text || (replyTo.attachment ? "anexo" : "")).slice(0, 120) }
+    : null;
+  send({ t: "chat", text: clean.slice(0, 500), ...(reply ? { replyTo: reply } : {}) });
+}
+
+export function deleteChat(id) {
+  if (id) send({ t: "delete", id: String(id) });
+}
+
+export function myClientId() {
+  return session?.identity?.clientId || clientId();
+}
+
+export function myName() {
+  return session?.identity?.name || profileName();
+}
+
+// "@Nome" no texto: avisa a pessoa marcada.
+export function mentionsName(text, name) {
+  const who = String(name || "").trim().toLocaleLowerCase("pt-BR");
+  if (!who) return false;
+  return String(text || "").toLocaleLowerCase("pt-BR").includes(`@${who}`);
 }
 
 export function setChatVisible(visible) {

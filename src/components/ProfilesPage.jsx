@@ -86,9 +86,15 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
       <div className="profilesHeader">
         <div>
           <h1>Perfis</h1>
-          <p>Guarde sua voz, efeitos, volumes e até microfone e fone. Troque com um clique, por atalho ou automaticamente quando abrir o Discord, um jogo ou o OBS.</p>
+          <p>Guarde sua voz e ajustes. Troque com um clique, por atalho ou sozinho quando abrir um jogo.</p>
         </div>
         <div className="profilesActions">
+          {profiles.some((profile) => profile.processes?.length) && (
+            <label className="profileAutoSwitch" title="Troca de perfil sozinho quando o jogo/programa do perfil fica em primeiro plano. Gasta quase nada do PC.">
+              <input type="checkbox" checked={state.settings?.profileAutoSwitch !== false} onChange={(event) => run("/api/settings", { profileAutoSwitch: event.target.checked }, event.target.checked ? "Troca automática ligada." : "Troca automática desligada.")} />
+              Trocar sozinho pelo jogo
+            </label>
+          )}
           <button className="btn btn-primary" onClick={() => setCreating((open) => !open)}>
             <Plus size={14} weight="bold" /> Salvar estado atual
           </button>
@@ -208,7 +214,19 @@ function ProfileEditor({ profile, call, setToast, onClose }) {
   const [hotkey, setHotkey] = useState(profile?.hotkey || "");
   const [applyDevices, setApplyDevices] = useState(Boolean(profile?.applyDevices));
   const [detecting, setDetecting] = useState(false);
+  const [running, setRunning] = useState(null);
   if (!profile) return null;
+
+  const addProgram = (exe) => setProcesses((current) => Array.from(new Set([...current.split(",").map((item) => item.trim()).filter(Boolean), exe])).join(", "));
+  // Lista dos programas abertos agora: e so clicar no jogo.
+  const loadRunning = async () => {
+    try {
+      const result = await postAPI("/api/profiles/running");
+      setRunning(result?.programs || []);
+    } catch (error) {
+      setToast(error.message);
+    }
+  };
 
   const captureHotkey = (event) => {
     event.preventDefault();
@@ -277,9 +295,22 @@ function ProfileEditor({ profile, call, setToast, onClose }) {
         <div className="labField">
           <label>Aplicar automaticamente quando estes programas estiverem em uso</label>
           <input type="text" value={processes} placeholder="Ex.: discord.exe, valorant.exe" onChange={(event) => setProcesses(event.target.value)} />
-          <button className="btn btn-ghost" style={{ marginTop: 6 }} onClick={detectProgram} disabled={detecting}>
-            {detecting ? "Detectando..." : "Detectar o programa que eu abrir"}
-          </button>
+          <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+            <button className="btn btn-ghost" onClick={loadRunning}>Escolher entre os programas abertos</button>
+            <button className="btn btn-ghost" onClick={detectProgram} disabled={detecting}>
+              {detecting ? "Detectando..." : "Detectar o que eu abrir"}
+            </button>
+          </div>
+          {running && (
+            <div className="profileRunning">
+              {running.length === 0 && <small>Nenhum programa com janela aberta. Abra o jogo e tente de novo.</small>}
+              {running.map((program) => (
+                <button key={program.process} onClick={() => { addProgram(program.process); setToast(`Adicionado: ${program.title || program.process}`); }} title={program.process}>
+                  <b>{program.title || program.process}</b><small>{program.process}</small>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="labField">
           <label>Atalho para aplicar este perfil</label>

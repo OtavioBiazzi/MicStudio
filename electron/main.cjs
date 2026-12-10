@@ -382,7 +382,8 @@ async function refreshSoundHotkeys() {
       shortcutRecordCombo: "record_combo",
       shortcutClip: "clip",
       shortcutFocusTtsWidget: "focus_tts_widget",
-      shortcutToggleScreenShare: "toggle_screen_share"
+      shortcutToggleScreenShare: "toggle_screen_share",
+      shortcutStopSounds: "stop_sounds"
     };
 
     const GLOBAL_SHORTCUT_LABELS = {
@@ -395,7 +396,8 @@ async function refreshSoundHotkeys() {
       shortcutRecordCombo: "Gravar Combo",
       shortcutClip: "Salvar Clipe Retroativo",
       shortcutFocusTtsWidget: "Focar Digitação (Widget TTS)",
-      shortcutToggleScreenShare: "Compartilhar/parar tela na sala"
+      shortcutToggleScreenShare: "Compartilhar/parar tela na sala",
+      shortcutStopSounds: "Parar todos os sons"
     };
 
     for (const [settingsKey, actionName] of Object.entries(GLOBAL_SHORTCUT_MAP)) {

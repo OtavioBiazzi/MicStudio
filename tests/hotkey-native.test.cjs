@@ -86,3 +86,10 @@ test("acoes diferentes nao se bloqueiam", () => {
   assert.equal(allow("mute_mic"), true);
   assert.equal(allow("toggle_voicechanger"), true);
 });
+
+test("parar todos os sons funciona sem a interface", async () => {
+  const { calls, fetchImpl } = fakeBackend({});
+  assert.equal(isNativeAction("stop_sounds"), true);
+  assert.equal(await runHotkeyNatively("stop_sounds", { api, fetchImpl }), "Sons parados");
+  assert.deepEqual(calls.map((call) => [call.method, call.url]), [["POST", "http://x/api/sounds/stop"]]);
+});

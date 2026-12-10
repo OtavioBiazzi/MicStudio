@@ -148,6 +148,8 @@ class SoundItem:
     tabs: list[str] = field(default_factory=lambda: ["Todos"])
     source: str = "local"
     source_url: str = ""
+    # Nivelar o volume na hora de tocar: "auto" segue o botao "Nivelado", "even" sempre, "original" nunca.
+    level_mode: str = "auto"
 
 
 @dataclass
@@ -838,6 +840,7 @@ class SoundLibrary:
         item.pitch_mode = _sanitize_pitch_mode(item.pitch_mode)
         item.speed = _sanitize_speed(item.speed)
         item.normalize = bool(item.normalize)
+        item.level_mode = sanitize_level_mode(getattr(item, "level_mode", "auto"))
         item.fade_in_ms = _clamp(_finite_float(item.fade_in_ms, 0.0), 0.0, 5000.0)
         item.fade_out_ms = _clamp(_finite_float(item.fade_out_ms, 0.0), 0.0, 5000.0)
         item.repeats = max(1, min(20, int(round(_finite_float(item.repeats, 1.0)))))
@@ -970,6 +973,7 @@ def render_sound_for_playback(
     fade_in_ms: float = 0.0,
     fade_out_ms: float = 0.0,
     sample_rate: int = 48000,
+    level_gain: float = 1.0,
 ) -> np.ndarray:
     y = np.asarray(samples, dtype=np.float32).reshape(-1)
     if y.size == 0:
@@ -993,7 +997,7 @@ def render_sound_for_playback(
     if normalize:
         y = normalize_peak(y)
 
-    y = y * np.float32(max(0.0, float(volume)))
+    y = y * np.float32(max(0.0, float(volume)) * max(0.0, float(level_gain)))
     from .processing import soft_clip
     y = soft_clip(y, threshold=0.8)
     y = apply_fades(y, int(sample_rate), fade_in_ms, fade_out_ms)
@@ -1154,6 +1158,59 @@ def resample_to_length(samples: np.ndarray, target_size: int) -> np.ndarray:
     old_x = np.linspace(0.0, 1.0, block.size, endpoint=False)
     new_x = np.linspace(0.0, 1.0, target_size, endpoint=False)
     return np.interp(new_x, old_x, block).astype(np.float32)
+
+
+LEVEL_MODES = ("auto", "even", "original")
+
+
+def sanitize_level_mode(value) -> str:
+    text = str(value or "auto").strip().lower()
+    return text if text in LEVEL_MODES else "auto"
+
+
+def should_level(level_mode, *, enabled: bool, even_default: bool) -> bool:
+    """Decide se o som toca nivelado. Nada muda o volume salvo: e so um ganho na hora de tocar.
+
+    enabled: chave geral nas Configuracoes (desligada = recurso todo desligado).
+    even_default: o botao rapido "Nivelado" (vale para os sons em "auto" e para o Explorar Sons)."""
+    if not enabled:
+        return False
+    mode = sanitize_level_mode(level_mode)
+    if mode == "even":
+        return True
+    if mode == "original":
+        return False
+    return bool(even_default)
+
+
+def loudness_gain(
+    samples: np.ndarray,
+    sample_rate: int = 48000,
+    *,
+    target_db: float = -20.0,
+    max_gain: float = 4.0,
+    min_gain: float = 0.12,
+) -> float:
+    """Ganho para deixar o som com volume "percebido" parecido com os outros (volume igual nos sons).
+
+    Mede a energia media so dos trechos com som (ignora silencio) e leva para target_db. Nunca deixa o pico
+    passar de 0,95, entao um som baixinho sobe sem estourar."""
+    y = np.asarray(samples, dtype=np.float32).reshape(-1)
+    if y.size < 256:
+        return 1.0
+    block = max(256, int(sample_rate * 0.05))
+    count = y.size // block
+    blocks = y[: count * block].reshape(count, block) if count else y.reshape(1, -1)
+    power = np.mean(np.square(blocks, dtype=np.float64), axis=1)
+    active = power[power > 1e-5]  # mais alto que -50 dBFS
+    if active.size == 0:
+        return 1.0
+    rms_db = 10.0 * float(np.log10(float(np.mean(active))))
+    gain = 10.0 ** ((float(target_db) - rms_db) / 20.0)
+    peak = float(np.max(np.abs(y)))
+    if gain > 1.0 and peak > 0.0:
+        gain = min(gain, 0.95 / peak)
+    return float(min(max_gain, max(min_gain, gain)))
 
 
 def normalize_peak(samples: np.ndarray, target: float = 0.92) -> np.ndarray:

@@ -1008,6 +1008,15 @@ function getSilentUpdater() {
   return silentUpdater;
 }
 
+// Qual e a versao mais nova (sem depender da API do GitHub, que tem limite por internet).
+ipcMain.handle("app:update-latest", async () => {
+  try {
+    return await updaterLib.checkLatestRelease();
+  } catch (error) {
+    return { error: error.message || String(error) };
+  }
+});
+
 ipcMain.handle("app:update-state", () => {
   const updater = getSilentUpdater();
   return updater ? updater.status() : { phase: "unsupported" };

@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld("micfudiddo", {
   getLaunchAtStartup: () => ipcRenderer.invoke("app:get-launch-at-startup"),
   updateApp: (downloadUrl) => ipcRenderer.invoke("app:update-app", downloadUrl),
   getUpdateState: () => ipcRenderer.invoke("app:update-state"),
+  checkLatestUpdate: () => ipcRenderer.invoke("app:update-latest"),
   prepareUpdate: (options) => ipcRenderer.invoke("app:update-prepare", options),
   installUpdateNow: () => ipcRenderer.invoke("app:update-install-now"),
   onUpdateState: (callback) => {

@@ -41,6 +41,25 @@ function parseLatestYml(text) {
   return result;
 }
 
+// A ultima versao vem do latest.yml do release mais novo (um download comum do github.com).
+// A API do GitHub so deixa cada internet perguntar 60 vezes por hora; quando estourava, o app achava que nao
+// tinha atualizacao. O latest.yml nao tem esse limite.
+const REPO_URL = "https://github.com/OtavioBiazzi/MicStudio";
+const LATEST_YML_URL = `${REPO_URL}/releases/latest/download/latest.yml`;
+
+function latestFromYml(text, repoUrl = REPO_URL) {
+  const yml = parseLatestYml(text);
+  const version = cleanVersion(yml.version);
+  const file = String(yml.path || "").trim();
+  if (!/^\d+(\.\d+){1,3}$/.test(version) || !/^[\w.-]+\.exe$/i.test(file)) return null;
+  const base = `${repoUrl}/releases/download/v${version}`;
+  return { version: `v${version}`, url: `${base}/${encodeURIComponent(file)}`, checksumUrl: `${base}/latest.yml`, size: yml.size || 0 };
+}
+
+async function checkLatestRelease({ getText = fetchText } = {}) {
+  return latestFromYml(await getText(`${LATEST_YML_URL}?ts=${Date.now()}`));
+}
+
 function installerArgs({ relaunch = false } = {}) {
   return ["/S", "--updated", ...(relaunch ? ["--force-run"] : [])];
 }
@@ -255,5 +274,6 @@ function createUpdater({
 }
 
 module.exports = {
-  isAllowedUrl, isNewerVersion, parseLatestYml, installerArgs, sha512File, downloadFile, fetchText, createUpdater
+  isAllowedUrl, isNewerVersion, parseLatestYml, installerArgs, sha512File, downloadFile, fetchText, createUpdater,
+  latestFromYml, checkLatestRelease, LATEST_YML_URL
 };

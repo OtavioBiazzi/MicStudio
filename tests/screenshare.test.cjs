@@ -106,9 +106,10 @@ test("ao vivo e sinalizacao do video passam so para quem deve", async () => {
     const caio = await connect(port, { name: "Caio", clientId: "c" });
     await caio.next("welcome");
 
-    ana.send({ t: "state", live: { title: "Minecraft", quality: "fluida", audio: true, extra: "x" } });
+    ana.send({ t: "state", live: { title: "Minecraft", quality: "fluida", audio: true, extra: "x", viewers: [brunoId, "x".repeat(200), 5, ""] } });
     const update = await bruno.next("member", (m) => m.member.id === anaId);
-    assert.deepEqual(update.member.live, { title: "Minecraft", quality: "fluida", audio: true });
+    // quem esta assistindo vai junto (ids limpos e curtos); campo estranho nao passa
+    assert.deepEqual(update.member.live, { title: "Minecraft", quality: "fluida", audio: true, viewers: [brunoId, "x".repeat(64), "5"] });
     assert.equal(hub.summary().live, 1);
 
     bruno.send({ t: "signal", to: anaId, data: { kind: "watch" } });

@@ -62,6 +62,7 @@ const lobbyState = {
   focus: "",
   reconnecting: false,
   reactions: [],
+  pings: [], // { id, stream, x, y, from, name, at } — "olha aqui" em cima de uma tela
   error: ""
 };
 
@@ -73,6 +74,26 @@ let mySince = 0;
 const outgoing = new Map(); // quem assiste a minha tela: memberId -> { pc, videoSender, audioSender, pendingIce }
 const incoming = new Map(); // telas que eu assisto: memberId -> { pc, pendingIce, bytes, clientId }
 const wantToWatch = new Set(); // clientIds que eu estava assistindo (volta sozinho depois de uma reconexao)
+const watchRetries = new Map(); // clientId -> tentativas seguidas de reabrir uma tela que caiu (Radmin oscilando)
+const MAX_WATCH_RETRIES = 3;
+const WATCH_QUALITY_KEY = "vozlab.watchQuality";
+export const LOW_QUALITY_LEVEL = 2; // "Qualidade leve": comeca dois degraus abaixo e nunca passa disso
+
+// Quem assiste com conexao ruim pode pedir "qualidade leve" para aquela tela (fica salvo por pessoa).
+export function getWatchQuality(clientId) {
+  return readJson(WATCH_QUALITY_KEY, {})[clientId] === "low" ? "low" : "auto";
+}
+
+export function setWatchQuality(memberId, mode) {
+  const member = memberById(memberId);
+  if (!member) return;
+  const saved = readJson(WATCH_QUALITY_KEY, {});
+  if (mode === "low") saved[member.clientId] = "low";
+  else delete saved[member.clientId];
+  try { localStorage.setItem(WATCH_QUALITY_KEY, JSON.stringify(saved)); } catch {}
+  if (incoming.has(memberId)) signal(memberId, { kind: "quality", mode: mode === "low" ? "low" : "auto" });
+  patchStream(memberId, { quality: mode === "low" ? "low" : "auto" });
+}
 let statsTimer = null;
 let removeRoomsListener = null;
 let discoveryUsers = 0;
@@ -862,6 +883,66 @@ function handleSignal(from, data) {
   } else if (data.kind === "stop") closeOutgoing(from, { notify: false });
   else if (data.kind === "ended") closeIncoming(from);
   else if (data.kind === "busy") closeIncoming(from, data.reason || "Essa tela está cheia.");
+  else if (data.kind === "ping") addPing(from, data);
+  else if (data.kind === "quality") {
+    const peer = outgoing.get(from);
+    if (peer) setPeerFloor(peer, data.mode === "low" ? LOW_QUALITY_LEVEL : 0);
+  }
+}
+
+function setPeerFloor(peer, floor) {
+  peer.minLevel = floor;
+  const level = Math.max(floor, floor ? peer.level || 0 : 0);
+  if (level !== peer.level || !floor) {
+    peer.level = level;
+    peer.badFor = 0;
+    peer.goodFor = 0;
+    if (state.share) applyEncoding(peer.videoSender, streamPreset(state.share.resolution, state.share.fps), level);
+  }
+}
+
+// ---------- "olha aqui": ping em cima de uma tela ----------
+// Vai pelo canal de sinal (funciona mesmo se o host da sala estiver numa versao antiga). Todo mundo recebe; so
+// aparece para quem esta vendo aquela tela (ou para quem esta transmitindo).
+export const PING_MS = 2400;
+let lastPingAt = 0;
+let lastPingNotice = 0;
+
+function clamp01(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : null;
+}
+
+export function sendPing(streamId, x, y) {
+  if (state.phase !== "room" || !streamId) return false;
+  const px = clamp01(x);
+  const py = clamp01(y);
+  if (px == null || py == null) return false;
+  const now = Date.now();
+  if (now - lastPingAt < 350) return false; // sem spam
+  lastPingAt = now;
+  addPing(state.me, { stream: streamId, x: px, y: py });
+  for (const member of state.members) {
+    if (member.id !== state.me) signal(member.id, { kind: "ping", stream: streamId, x: px, y: py });
+  }
+  return true;
+}
+
+function addPing(from, data) {
+  const x = clamp01(data?.x);
+  const y = clamp01(data?.y);
+  const stream = String(data?.stream || "");
+  if (x == null || y == null || !stream) return;
+  const member = memberById(from);
+  const at = Date.now();
+  const ping = { id: `${from}-${at}-${Math.random().toString(36).slice(2, 7)}`, stream, x, y, from, name: member?.name || "Alguém", at };
+  setState((current) => ({ pings: [...(current.pings || []).filter((item) => at - item.at < PING_MS), ping].slice(-12) }));
+  setTimeout(() => setState((current) => ({ pings: (current.pings || []).filter((item) => item.id !== ping.id) })), PING_MS);
+  // Quem transmite costuma estar no jogo: um aviso do Windows (no maximo um a cada 8 s).
+  if (stream === state.me && from !== state.me && at - lastPingNotice > 8000) {
+    lastPingNotice = at;
+    api()?.notify?.(`${ping.name} apontou algo na sua tela.`);
+  }
 }
 
 // Quem assiste: pede a tela de alguem que esta ao vivo.
@@ -881,7 +962,7 @@ export async function watch(memberId) {
   const stream = new MediaStream();
   const peer = { pc, pendingIce: [], bytes: { value: 0, at: 0, lost: 0, received: 0, freezes: 0 }, clientId: member.clientId };
   incoming.set(memberId, peer);
-  patchStream(memberId, { status: "connecting", stream, stats: null, hasAudio: false });
+  patchStream(memberId, { status: "connecting", stream, stats: null, hasAudio: false, quality: getWatchQuality(member.clientId) });
   pc.ontrack = (event) => {
     if (!stream.getTracks().includes(event.track)) stream.addTrack(event.track);
     if (event.track.kind === "audio") patchStream(memberId, { hasAudio: true });
@@ -889,13 +970,18 @@ export async function watch(memberId) {
   pc.onicecandidate = (event) => { if (event.candidate) signal(memberId, { kind: "ice", to: "sharer", candidate: event.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => {
     if (incoming.get(memberId) !== peer) return;
-    if (pc.connectionState === "connected") patchStream(memberId, { status: "live" });
-    if (pc.connectionState === "failed") closeIncoming(memberId, "A conexão com essa tela falhou. Confira o Radmin e o firewall.");
+    if (pc.connectionState === "connected") {
+      watchRetries.delete(member.clientId);
+      patchStream(memberId, { status: "live", unstable: false });
+    }
+    // Oscilou (pacotes parados por alguns segundos): avisa, mas o WebRTC costuma voltar sozinho.
+    if (pc.connectionState === "disconnected") patchStream(memberId, { unstable: true });
+    if (pc.connectionState === "failed") retryWatch(memberId, member.clientId);
   };
   try {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    signal(memberId, { kind: "offer", sdp: tuneOpus(pc.localDescription.sdp) });
+    signal(memberId, { kind: "offer", sdp: tuneOpus(pc.localDescription.sdp), quality: getWatchQuality(member.clientId) });
   } catch {
     closeIncoming(memberId, "Não deu para abrir essa tela.");
   }
@@ -903,9 +989,37 @@ export async function watch(memberId) {
   ensureStats();
 }
 
+// A conexao com a tela caiu de vez (Radmin caiu por um instante, Wi-Fi...): tenta abrir de novo sozinho algumas
+// vezes antes de mostrar o erro.
+function retryWatch(memberId, clientId) {
+  const tries = (watchRetries.get(clientId) || 0) + 1;
+  const wasFocus = state.focus === memberId;
+  if (tries > MAX_WATCH_RETRIES) {
+    watchRetries.delete(clientId);
+    closeIncoming(memberId, "A conexão com essa tela caiu e não voltou. Confira o Radmin e clique em Assistir de novo.");
+    return;
+  }
+  watchRetries.set(clientId, tries);
+  const peer = incoming.get(memberId);
+  incoming.delete(memberId);
+  try { peer?.pc.close(); } catch {}
+  patchStream(memberId, { status: "reconnecting", stream: null, stats: null });
+  setTimeout(() => {
+    const member = memberById(memberId);
+    if (!member?.live || !wantToWatch.has(clientId) || incoming.has(memberId)) {
+      if (!incoming.has(memberId)) patchStream(memberId, null);
+      return;
+    }
+    watch(memberId).then(() => { if (wasFocus) setFocus(memberId); });
+  }, 1200 * tries);
+}
+
 export function unwatch(memberId) {
   const member = memberById(memberId);
-  if (member) wantToWatch.delete(member.clientId);
+  if (member) {
+    wantToWatch.delete(member.clientId);
+    watchRetries.delete(member.clientId);
+  }
   if (incoming.has(memberId)) signal(memberId, { kind: "stop" });
   closeIncoming(memberId);
 }
@@ -944,7 +1058,8 @@ async function answerWatcher(from, data) {
     return;
   }
   const pc = new RTCPeerConnection({ iceServers: [] });
-  const peer = { pc, videoSender: null, audioSender: null, pendingIce: [], level: 0, badFor: 0, goodFor: 0 };
+  const minLevel = data.quality === "low" ? LOW_QUALITY_LEVEL : 0;
+  const peer = { pc, videoSender: null, audioSender: null, pendingIce: [], level: minLevel, minLevel, badFor: 0, goodFor: 0 };
   outgoing.set(from, peer);
   pc.onicecandidate = (event) => { if (event.candidate) signal(from, { kind: "ice", to: "watcher", candidate: event.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => {
@@ -996,8 +1111,12 @@ function closeOutgoing(memberId, { notify = true } = {}) {
 }
 
 function syncWatchers() {
-  const ids = [...outgoing.entries()].filter(([, peer]) => peer.pc.connectionState !== "closed").map(([id]) => id);
-  if (ids.join() !== state.watchers.join()) setState({ watchers: ids });
+  const ids = [...outgoing.entries()].filter(([, peer]) => peer.pc.connectionState === "connected").map(([id]) => id);
+  if (ids.join() !== state.watchers.join()) {
+    setState({ watchers: ids });
+    // Todo mundo na sala ve quem esta assistindo cada tela (igual ao Discord).
+    if (state.share) announceShare();
+  }
 }
 
 function closeAllPeers() {
@@ -1057,11 +1176,12 @@ export function nextAdaptLevel(peer, { lost = 0, rttMs = 0 } = {}) {
   const good = lost < 0.02 && rttMs < 200;
   peer.badFor = bad ? (peer.badFor || 0) + 1 : 0;
   peer.goodFor = good ? (peer.goodFor || 0) + 1 : 0;
-  let level = peer.level || 0;
+  const floor = peer.minLevel || 0;
+  let level = Math.max(floor, peer.level || 0);
   if (peer.badFor >= 3 && level < ADAPT_LEVELS.length - 1) {
     level += 1;
     peer.badFor = 0;
-  } else if (peer.goodFor >= 10 && level > 0) {
+  } else if (peer.goodFor >= 10 && level > floor) {
     level -= 1;
     peer.goodFor = 0;
   }
@@ -1231,7 +1351,7 @@ async function startTapAudio(mode, sourceId) {
 
 function announceShare() {
   const share = state.share;
-  send({ t: "state", live: share ? { title: share.sourceName, quality: share.label, audio: share.hasAudio } : null });
+  send({ t: "state", live: share ? { title: share.sourceName, quality: share.label, audio: share.hasAudio, viewers: state.watchers.slice(0, MAX_WATCHERS) } : null });
 }
 
 function watchTrackEnd(stream) {
@@ -1350,7 +1470,7 @@ function ensureStats() {
       try { await adaptWatcher(peer); } catch {}
     }
     if (state.share) {
-      const reduced = [...outgoing.values()].some((peer) => peer.level > 0);
+      const reduced = [...outgoing.values()].some((peer) => peer.level > (peer.minLevel || 0)); // "leve" pedido por quem assiste nao conta
       if (Boolean(state.share.reduced) !== reduced) setState({ share: { ...state.share, reduced } });
     }
     syncWatchers();

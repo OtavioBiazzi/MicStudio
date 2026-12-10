@@ -1171,6 +1171,7 @@ function App() {
             appVersion={appVersion}
             onVersionClick={() => setShowReleasesModal(true)}
             silentUpdate={silentUpdate}
+            roomDock={<ScreenShareFloating page={page} setPage={setPage} setToast={setToast} />}
             onInstallUpdate={() => window.micfudiddo?.installUpdateNow?.()}
           />
         </ErrorBoundary>
@@ -1392,7 +1393,6 @@ function App() {
 
       {/* Floating Dock */}
       <ErrorBoundary>
-        <ScreenShareFloating page={page} setPage={setPage} setToast={setToast} />
         <FloatingDock
           state={state}
           call={call}

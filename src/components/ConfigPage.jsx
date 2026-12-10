@@ -6,6 +6,7 @@ import {
 } from "@phosphor-icons/react";
 import { Slider, deviceName } from "../utils";
 import { buildReport } from "../audioChecks.js";
+import { useDetailMode, setDetailMode } from "../detailMode";
 
 export const colorPalettes = {
   purple: {
@@ -218,6 +219,7 @@ export function ConfigPage({
   onCheckUpdates
 }) {
   const [tab, setTab] = useState("audio");
+  const detailMode = useDetailMode();
   const [deviceChanging, setDeviceChanging] = useState("");
   const settings = state.settings || {};
   const effects = state.controls?.effects || {};
@@ -657,6 +659,7 @@ export function ConfigPage({
               <SliderRow label="Opacidade da barra flutuante" value={prefDockOpacity * 100} min={50} max={100} suffix="%" onChange={(v) => setPrefDockOpacity(v / 100)} />
               <SwitchRow label="Efeito de vidro" desc="Desfoque translúcido em painéis e janelas. Desligue para ganhar fluidez em PCs mais fracos." checked={prefGlass} onChange={setPrefGlass} />
               <SwitchRow label="Modo gamer" desc="Tira brilhos e animações pesadas para o app gastar menos do PC enquanto você joga." checked={prefGamerMode} onChange={setPrefGamerMode} />
+              <SwitchRow label="Modo detalhado" desc="Mostra números técnicos (resolução, FPS, ping, pacotes perdidos) nas salas." checked={detailMode} onChange={setDetailMode} />
             </Section>
           </>
         )}

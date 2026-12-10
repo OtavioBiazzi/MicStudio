@@ -1779,80 +1779,80 @@ input[type=range] { touch-action: none; }
 .exToolbar .levelToggle { height: 44px; padding: 0 16px; border-radius: var(--radius-md); background: var(--bg-card); }
 
 /* ===================== Perfis (pagina nova) ===================== */
-.pfPage { display: flex; flex-direction: column; gap: 16px; }
-.pfHead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.pfHead h1 { margin: 0; font-size: 22px; font-weight: 800; }
-.pfHead p { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); }
-.pfHeadBtns { display: flex; gap: 6px; align-items: center; }
-.pfHeadBtns .btn { display: inline-flex; align-items: center; gap: 6px; }
-.pfIconBtn { width: 36px; height: 36px; padding: 0 !important; justify-content: center; }
-.pfCreate { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); }
-.pfCreate input { flex: 1; min-width: 200px; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text); font: 600 13px var(--font); }
-.pfEmojis { display: flex; gap: 2px; }
-.pfEmojis button { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 8px; background: none; font-size: 17px; cursor: pointer; }
-.pfEmojis button:hover { background: rgba(255, 255, 255, .06); }
-.pfEmojis button.on { background: var(--purple-soft); border-color: var(--purple); }
-.pfAuto { display: flex; flex-direction: column; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); }
-.pfAutoRow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
-.pfAutoRow > svg { flex: none; color: var(--purple); }
-.pfAutoRow.sub { border-top: 1px solid var(--border); }
-.pfAutoRow.sub > svg { color: var(--text-muted); }
-.pfAutoRow span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.pfAutoRow b { font-size: 13.5px; }
-.pfAutoRow small { font-size: 12px; color: var(--text-muted); }
-.pfToggle { position: relative; flex: none; cursor: pointer; }
-.pfToggle input { position: absolute; opacity: 0; pointer-events: none; }
-.pfToggle i { display: block; width: 38px; height: 22px; border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border); transition: background .15s; }
-.pfToggle i::after { content: ""; position: absolute; top: 4px; left: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-muted); transition: transform .15s, background .15s; }
-.pfToggle input:checked + i { background: var(--purple); border-color: var(--purple); }
-.pfToggle input:checked + i::after { transform: translateX(16px); background: #fff; }
-.pfEmpty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 20px; border-radius: 12px; border: 1px dashed var(--border); text-align: center; }
-.pfEmpty span { font-size: 34px; }
-.pfEmpty h3 { margin: 0; font-size: 16px; }
-.pfEmpty p { margin: 0; max-width: 420px; font-size: 13px; color: var(--text-muted); }
-.pfGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.pfCard { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); transition: border-color .15s; }
-.pfCard.active { border-color: var(--purple); box-shadow: inset 0 0 0 1px var(--purple-soft); }
-.pfTop { display: flex; align-items: center; gap: 10px; }
-.pfEmoji { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 11px; background: var(--bg-input); font-size: 21px; }
-.pfTitle { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.pfTitle b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pfTitle small { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pfBadge { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--purple-soft); color: var(--accent-lighter, var(--purple)); font-size: 11px; font-weight: 700; }
-.pfMore { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: none; border-radius: 7px; background: none; color: var(--text-muted); cursor: pointer; }
-.pfMore:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
-.pfField { display: flex; align-items: flex-start; gap: 10px; }
-.pfLabel { flex: none; width: 70px; display: flex; align-items: center; gap: 6px; padding-top: 4px; font-size: 12px; font-weight: 700; color: var(--text-secondary); }
-.pfChips { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
-.pfChip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px 0 10px; border-radius: 999px; background: var(--purple-soft); color: var(--text); font-size: 12px; font-weight: 700; }
-.pfChip button { width: 18px; height: 18px; display: grid; place-items: center; border: none; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer; }
-.pfChip button:hover { background: rgba(255, 255, 255, .1); color: var(--text); }
-.pfAddChip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--border); background: none; color: var(--text-secondary); font: 600 12px var(--font); cursor: pointer; }
-.pfAddChip:hover:not(:disabled) { border-color: var(--purple); color: var(--text); }
-.pfPicker { position: relative; }
-.pfPop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 270px; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
-.pfPopTitle { padding: 4px 8px 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
-.pfPopHint { padding: 4px 8px 8px; font-size: 12px; color: var(--text-muted); }
-.pfPop > button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 9px; border: none; border-radius: 7px; background: none; color: var(--text); text-align: left; cursor: pointer; }
-.pfPop > button:hover { background: rgba(var(--accent-rgb), .16); }
-.pfPop > button b { font-size: 12.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pfPop > button small { font-size: 11px; color: var(--text-muted); }
-.pfPop > button.pfPopDetect { flex-direction: row; align-items: center; gap: 7px; margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; font: 600 12px var(--font); color: var(--text-secondary); }
-.pfKeyWrap { display: inline-flex; align-items: center; gap: 2px; }
-.pfKey { height: 26px; padding: 0 6px; border: none; border-radius: 7px; background: none; color: var(--text); cursor: pointer; font: 700 12px var(--font); }
-.pfKey kbd { padding: 3px 8px; border-radius: 6px; background: var(--bg-input); border: 1px solid var(--border); font: 700 11.5px var(--font); }
-.pfKey.capturing { padding: 0 10px; border: 1px solid var(--purple); background: var(--purple-soft); }
-.pfKeyClear { width: 20px; height: 20px; display: grid; place-items: center; border: none; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer; }
-.pfKeyClear:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
-.pfCheck { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
-.pfCheck input { accent-color: var(--purple); }
-.pfActions { display: flex; gap: 6px; margin-top: 2px; }
-.pfActions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.pfActions .btn:first-child { flex: 1; }
-.pfRenameModal { max-width: 420px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
-.pfRenameModal h3 { margin: 0; font-size: 16px; }
-.pfRenameModal input { height: 38px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text); font: 600 13px var(--font); }
-.pfModalBtns { display: flex; justify-content: flex-end; gap: 8px; }
+.prfPage { display: flex; flex-direction: column; gap: 16px; }
+.prfHead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.prfHead h1 { margin: 0; font-size: 22px; font-weight: 800; }
+.prfHead p { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); }
+.prfHeadBtns { display: flex; gap: 6px; align-items: center; }
+.prfHeadBtns .btn { display: inline-flex; align-items: center; gap: 6px; }
+.prfIconBtn { width: 36px; height: 36px; padding: 0 !important; justify-content: center; }
+.prfCreate { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); }
+.prfCreate input { flex: 1; min-width: 200px; height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text); font: 600 13px var(--font); }
+.prfEmojis { display: flex; gap: 2px; }
+.prfEmojis button { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 8px; background: none; font-size: 17px; cursor: pointer; }
+.prfEmojis button:hover { background: rgba(255, 255, 255, .06); }
+.prfEmojis button.on { background: var(--purple-soft); border-color: var(--purple); }
+.prfAuto { display: flex; flex-direction: column; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); }
+.prfAutoRow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.prfAutoRow > svg { flex: none; color: var(--purple); }
+.prfAutoRow.sub { border-top: 1px solid var(--border); }
+.prfAutoRow.sub > svg { color: var(--text-muted); }
+.prfAutoRow span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.prfAutoRow b { font-size: 13.5px; }
+.prfAutoRow small { font-size: 12px; color: var(--text-muted); }
+.prfToggle { position: relative; flex: none; cursor: pointer; }
+.prfToggle input { position: absolute; opacity: 0; pointer-events: none; }
+.prfToggle i { display: block; width: 38px; height: 22px; border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border); transition: background .15s; }
+.prfToggle i::after { content: ""; position: absolute; top: 4px; left: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-muted); transition: transform .15s, background .15s; }
+.prfToggle input:checked + i { background: var(--purple); border-color: var(--purple); }
+.prfToggle input:checked + i::after { transform: translateX(16px); background: #fff; }
+.prfEmpty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 20px; border-radius: 12px; border: 1px dashed var(--border); text-align: center; }
+.prfEmpty span { font-size: 34px; }
+.prfEmpty h3 { margin: 0; font-size: 16px; }
+.prfEmpty p { margin: 0; max-width: 420px; font-size: 13px; color: var(--text-muted); }
+.prfGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.prfCard { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); transition: border-color .15s; }
+.prfCard.active { border-color: var(--purple); box-shadow: inset 0 0 0 1px var(--purple-soft); }
+.prfTop { display: flex; align-items: center; gap: 10px; }
+.prfEmoji { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 11px; background: var(--bg-input); font-size: 21px; }
+.prfTitle { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.prfTitle b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prfTitle small { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prfBadge { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--purple-soft); color: var(--accent-lighter, var(--purple)); font-size: 11px; font-weight: 700; }
+.prfMore { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: none; border-radius: 7px; background: none; color: var(--text-muted); cursor: pointer; }
+.prfMore:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+.prfField { display: flex; align-items: flex-start; gap: 10px; }
+.prfLabel { flex: none; width: 70px; display: flex; align-items: center; gap: 6px; padding-top: 4px; font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+.prfChips { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.prfChip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px 0 10px; border-radius: 999px; background: var(--purple-soft); color: var(--text); font-size: 12px; font-weight: 700; }
+.prfChip button { width: 18px; height: 18px; display: grid; place-items: center; border: none; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer; }
+.prfChip button:hover { background: rgba(255, 255, 255, .1); color: var(--text); }
+.prfAddChip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--border); background: none; color: var(--text-secondary); font: 600 12px var(--font); cursor: pointer; }
+.prfAddChip:hover:not(:disabled) { border-color: var(--purple); color: var(--text); }
+.prfPicker { position: relative; }
+.prfPop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 270px; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
+.prfPopTitle { padding: 4px 8px 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.prfPopHint { padding: 4px 8px 8px; font-size: 12px; color: var(--text-muted); }
+.prfPop > button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 9px; border: none; border-radius: 7px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.prfPop > button:hover { background: rgba(var(--accent-rgb), .16); }
+.prfPop > button b { font-size: 12.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prfPop > button small { font-size: 11px; color: var(--text-muted); }
+.prfPop > button.prfPopDetect { flex-direction: row; align-items: center; gap: 7px; margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; font: 600 12px var(--font); color: var(--text-secondary); }
+.prfKeyWrap { display: inline-flex; align-items: center; gap: 2px; }
+.prfKey { height: 26px; padding: 0 6px; border: none; border-radius: 7px; background: none; color: var(--text); cursor: pointer; font: 700 12px var(--font); }
+.prfKey kbd { padding: 3px 8px; border-radius: 6px; background: var(--bg-input); border: 1px solid var(--border); font: 700 11.5px var(--font); }
+.prfKey.capturing { padding: 0 10px; border: 1px solid var(--purple); background: var(--purple-soft); }
+.prfKeyClear { width: 20px; height: 20px; display: grid; place-items: center; border: none; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer; }
+.prfKeyClear:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
+.prfCheck { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+.prfCheck input { accent-color: var(--purple); }
+.prfActions { display: flex; gap: 6px; margin-top: 2px; }
+.prfActions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.prfActions .btn:first-child { flex: 1; }
+.prfRenameModal { max-width: 420px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.prfRenameModal h3 { margin: 0; font-size: 16px; }
+.prfRenameModal input { height: 38px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text); font: 600 13px var(--font); }
+.prfModalBtns { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Layout travado: o corpo do app nunca "escorrega" para o lado ou para cima.
    overflow: clip proibe qualquer rolagem (ate a de codigo ou de arrastar selecao), e minmax(0, ...) impede que
@@ -1862,5 +1862,5 @@ input[type=range] { touch-action: none; }
 .mainContent, .sidebar { min-width: 0; min-height: 0; }
 /* Tela de abertura: os botoes da janela ficam na direita, como no resto do app */
 .appTitlebar > .windowControls:only-child { margin-left: auto; }
-.pfEmpty svg { color: var(--text-muted); }
+.prfEmpty svg { color: var(--text-muted); }
 .page { box-sizing: border-box; }

@@ -210,6 +210,59 @@ def _process_name_for_window(hwnd) -> str:
         return ""
 
 
+# Janelas que nao contam como "sair do jogo": o proprio VozLab (para ajustar a voz no meio da partida) e o nada.
+NEUTRAL_PROCESSES = {"", "vozlab.exe", "micfudiddobackend.exe"}
+RESTORE_DELAY_SECONDS = 8.0
+
+
+class GameProfileSwitcher:
+    """Decide, a cada olhada na janela da frente, se aplica o perfil de um jogo ou se volta para a voz de antes.
+
+    - Entrou num jogo com perfil: aplica o perfil (quem chama guarda a voz de antes em `saved`).
+    - Saiu do jogo para outro programa: espera RESTORE_DELAY_SECONDS (um Alt+Tab rapido nao troca nada) e
+      devolve a voz de antes.
+    - Trocou de perfil na mao no meio do jogo: o app sai do caminho e nao volta nada sozinho."""
+
+    def __init__(self, restore_delay: float = RESTORE_DELAY_SECONDS):
+        self.restore_delay = float(restore_delay)
+        self.reset()
+
+    def reset(self) -> None:
+        self.auto_profile_id = ""
+        self.saved = None
+        self.away_since = None
+
+    def step(self, exe: str, now: float, profiles: list[dict], active_profile_id: str, *, restore_enabled: bool = True):
+        """Devolve ("apply", id_do_perfil), ("restore", estado_de_antes) ou ("none", None)."""
+        exe = normalize_process_name(exe) if exe else ""
+        if self.auto_profile_id and active_profile_id != self.auto_profile_id:
+            self.reset()  # a pessoa escolheu outro perfil na mao
+        if exe in NEUTRAL_PROCESSES:
+            self.away_since = None
+            return "none", None
+        match = match_profile_for_process(profiles, exe)
+        if match:
+            self.away_since = None
+            if match["id"] == active_profile_id:
+                return "none", None
+            self.auto_profile_id = match["id"]
+            return "apply", match["id"]
+        if not self.auto_profile_id:
+            return "none", None
+        if not restore_enabled:
+            # Sem voltar: o perfil do jogo fica, e o app nao guarda mais nada.
+            self.reset()
+            return "none", None
+        if self.away_since is None:
+            self.away_since = now
+            return "none", None
+        if now - self.away_since < self.restore_delay:
+            return "none", None
+        saved = self.saved
+        self.reset()
+        return ("restore", saved) if saved else ("none", None)
+
+
 def foreground_process_name() -> str:
     """Nome do programa da janela em primeiro plano (ex.: 'discord.exe'), ou '' se nao der para saber."""
     if os.name != "nt":

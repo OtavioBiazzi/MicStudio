@@ -95,6 +95,12 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
               Trocar sozinho pelo jogo
             </label>
           )}
+          {profiles.some((profile) => profile.processes?.length) && state.settings?.profileAutoSwitch !== false && (
+            <label className="profileAutoSwitch" title="Quando você sai do jogo, a voz que estava antes volta sozinha (depois de uns segundos, para não trocar num Alt+Tab rápido).">
+              <input type="checkbox" checked={state.settings?.profileRestoreOnExit !== false} onChange={(event) => run("/api/settings", { profileRestoreOnExit: event.target.checked })} />
+              Voltar ao sair
+            </label>
+          )}
           <button className="btn btn-primary" onClick={() => setCreating((open) => !open)}>
             <Plus size={14} weight="bold" /> Salvar estado atual
           </button>

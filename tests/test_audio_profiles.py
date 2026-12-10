@@ -87,6 +87,75 @@ def make_state():
     return state
 
 
+class ReturnAfterGameTests(unittest.TestCase):
+    def test_voice_before_the_game_comes_back_with_devices(self):
+        state = make_state()
+        game = state.create_audio_profile({"name": "Valorant", "applyDevices": True, "processes": ["valorant.exe"]})
+        state.active_audio_profile_id = ""
+        state.active_voice_id = "clean"
+        state.gain = 0.7
+        saved = state._capture_restore_point(game["id"])
+        self.assertEqual(saved["voiceId"], "clean")
+        self.assertEqual(saved["controls"]["gain"], 0.7)
+        self.assertEqual(saved["devices"]["input"]["name"], "Mic A")
+
+        state.apply_audio_profile(game["id"])
+        state.applied.clear()
+        state.restore_voice_before_game(saved)
+        sent = state.applied[0]
+        self.assertEqual(sent["activeVoiceId"], "clean")
+        self.assertEqual(sent["controls"]["gain"], 0.7)
+        self.assertEqual(state.active_audio_profile_id, "")
+        self.assertIn({"input": 1, "monitor": 7}, state.changed_devices)
+        self.assertIn("voz de antes", state.profile_notice)
+
+    def test_watch_loop_applies_the_game_and_brings_the_voice_back(self):
+        from unittest import mock
+        import contextlib
+
+        state = make_state()
+        state.settings = {"profileAutoSwitch": True, "profileRestoreOnExit": True}
+        state._game_switcher = ap.GameProfileSwitcher(restore_delay=8)
+        game = state.create_audio_profile({"name": "Valorant", "processes": ["valorant.exe"]})
+        state.active_audio_profile_id = ""
+        state.active_voice_id = "clean"
+        windows = iter(["valorant.exe", "valorant.exe", "discord.exe", "discord.exe", "discord.exe", "discord.exe", "discord.exe"])
+        clock = iter(range(0, 100, 2))
+
+        class Stop(Exception):
+            pass
+
+        def fake_sleep(_seconds):
+            if state.applied and len(state.applied) >= 2:
+                raise Stop()
+
+        def next_window():
+            try:
+                return next(windows)
+            except StopIteration:
+                raise Stop()
+
+        with mock.patch.object(backend.time, "sleep", fake_sleep), \
+                mock.patch.object(backend.time, "monotonic", lambda: next(clock)), \
+                mock.patch.object(backend.audio_profiles, "foreground_process_name", next_window), \
+                mock.patch.object(backend, "com_initialized", contextlib.nullcontext):
+            with self.assertRaises(Stop):
+                state.profile_watch_loop()
+
+        self.assertEqual(state.applied[0]["activeVoiceId"], "robot")  # perfil do jogo
+        self.assertEqual(state.applied[1]["activeVoiceId"], "clean")  # voltou a voz de antes
+        self.assertEqual(state.active_audio_profile_id, "")
+        self.assertNotEqual(game["id"], "")
+
+    def test_devices_are_not_touched_when_the_game_profile_does_not_change_them(self):
+        state = make_state()
+        game = state.create_audio_profile({"name": "Minecraft", "processes": ["minecraft.exe"]})
+        saved = state._capture_restore_point(game["id"])
+        self.assertIsNone(saved["devices"])
+        state.restore_voice_before_game(saved)
+        self.assertEqual(state.changed_devices, [])
+
+
 class ProfileLifecycleTests(unittest.TestCase):
     def test_create_captures_current_voice_and_controls(self):
         state = make_state()

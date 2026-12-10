@@ -130,6 +130,8 @@ DEFAULT_APP_SETTINGS = {
     "shortcutStopSounds": "",
     # Perfis trocam sozinhos quando o jogo/programa ligado a eles fica em primeiro plano.
     "profileAutoSwitch": True,
+    # Ao sair do jogo, volta para a voz que estava antes (alguns segundos depois, para nao trocar num Alt+Tab).
+    "profileRestoreOnExit": True,
     # Nivelar volume: chave geral (desligada = recurso todo desligado) e o botao rapido "Nivelado".
     "soundLevelingEnabled": True,
     "evenSoundVolume": False,
@@ -890,6 +892,7 @@ class AppState:
         )
         self.profile_notice = ""
         self._last_foreground_exe = ""
+        self._game_switcher = audio_profiles.GameProfileSwitcher()
         self.voice_favorites = list(self.profile.get("voiceFavorites", []))
         self.soundboard_favorites = list(self.profile.get("soundboardFavorites", []))
         self.voice_recents = list(self.profile.get("voiceRecents", []))
@@ -1449,23 +1452,57 @@ class AppState:
             }
         )
         if profile.get("applyDevices"):
-            selection = {}
-            for key, direction in (("input", "input"), ("output", "output"), ("monitor", "output")):
-                ref = (profile.get("devices") or {}).get(key)
-                if not ref:
-                    continue
-                index = self.find_device_index(ref["name"], ref.get("hostapi"), direction)
-                if index is not None:
-                    selection[key] = index
-            if selection:
-                try:
-                    self.change_device_selection(selection)
-                except Exception as exc:
-                    self.profile_notice = f"Perfil aplicado, mas nao foi possivel trocar os dispositivos: {exc}"
+            problem = self._apply_device_refs(profile.get("devices") or {})
+            if problem:
+                self.profile_notice = f"Perfil aplicado, mas nao foi possivel trocar os dispositivos: {problem}"
         self.active_audio_profile_id = profile["id"]
         origin = "automaticamente" if automatic else "aplicado"
         if not self.profile_notice or "dispositivos" not in self.profile_notice:
             self.profile_notice = f"Perfil \"{profile['name']}\" {origin}."
+        self.save_profile()
+
+    def _apply_device_refs(self, refs: dict) -> str:
+        """Troca microfone/fone pelos nomes guardados. Devolve o erro (ou "" se deu certo)."""
+        selection = {}
+        for key, direction in (("input", "input"), ("output", "output"), ("monitor", "output")):
+            ref = (refs or {}).get(key)
+            if not ref:
+                continue
+            index = self.find_device_index(ref["name"], ref.get("hostapi"), direction)
+            if index is not None:
+                selection[key] = index
+        if not selection:
+            return ""
+        try:
+            self.change_device_selection(selection)
+        except Exception as exc:
+            return str(exc)
+        return ""
+
+    def _capture_restore_point(self, game_profile_id: str) -> dict:
+        """A voz de antes de entrar no jogo (para voltar quando sair)."""
+        game = self._profile_by_id(game_profile_id) or {}
+        return {
+            "profileId": self.active_audio_profile_id or "",
+            "voiceId": self.active_voice_id,
+            "voiceBypassed": bool(getattr(self, "voice_bypassed", False)),
+            "controls": self._current_controls(),
+            "devices": self._current_device_refs() if game.get("applyDevices") else None,
+        }
+
+    def restore_voice_before_game(self, saved: dict) -> None:
+        self.apply_controls(
+            {
+                "controls": dict(saved.get("controls") or {}),
+                "activeVoiceId": saved.get("voiceId"),
+                "voiceBypassed": bool(saved.get("voiceBypassed", False)),
+                "resetVoice": True,
+            }
+        )
+        if saved.get("devices"):
+            self._apply_device_refs(saved["devices"])
+        self.active_audio_profile_id = saved.get("profileId") or ""
+        self.profile_notice = "Saiu do jogo: a voz de antes voltou."
         self.save_profile()
 
     def import_audio_profiles(self, raw_profiles) -> int:
@@ -1492,19 +1529,30 @@ class AppState:
         """Troca o perfil sozinho quando um programa configurado fica em primeiro plano.
 
         So consulta o Windows se algum perfil tiver programas; sem isso o custo e zero."""
+        switcher = self._game_switcher
         while True:
             time.sleep(2.0)
             try:
                 if not self.settings.get("profileAutoSwitch", True) or not any(profile.get("processes") for profile in self.audio_profiles):
-                    self._last_foreground_exe = ""
+                    switcher.reset()
                     continue
                 exe = audio_profiles.foreground_process_name()
-                if not exe or exe == self._last_foreground_exe:
-                    continue
-                self._last_foreground_exe = exe
-                match = audio_profiles.match_profile_for_process(self.audio_profiles, exe)
-                if match and match["id"] != self.active_audio_profile_id:
-                    self._apply_profile_from_background(match["id"], automatic=True)
+                action, value = switcher.step(
+                    exe,
+                    time.monotonic(),
+                    self.audio_profiles,
+                    self.active_audio_profile_id,
+                    restore_enabled=bool(self.settings.get("profileRestoreOnExit", True)),
+                )
+                if action == "apply":
+                    with self.lock:
+                        if switcher.saved is None:
+                            switcher.saved = self._capture_restore_point(value)
+                    self._apply_profile_from_background(value, automatic=True)
+                elif action == "restore":
+                    with self.lock:
+                        with com_initialized():
+                            self.restore_voice_before_game(value)
             except Exception as exc:
                 print("Vigia de perfis:", exc, flush=True)
 

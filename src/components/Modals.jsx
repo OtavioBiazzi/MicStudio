@@ -1644,6 +1644,15 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 const LOCAL_CHANGELOGS = {
+  "v2.11.1": `### Versão 2.11.1
+
+**Voz por jogo: volta sozinha ao sair**
+- Quando você sai do jogo, a voz que estava antes volta sozinha: voz, ganho, pitch, efeitos e, se o perfil troca, também microfone e fone.
+- Espera uns segundos antes de voltar, para não trocar num Alt+Tab rápido.
+- Abrir o VozLab no meio da partida para ajustar a voz não conta como sair.
+- Se você trocar de perfil na mão durante o jogo, o app respeita e não volta nada.
+- Dá para desligar em Perfis → **Voltar ao sair**.
+`,
   "v2.11.0": `### Versão 2.11.0
 
 **Compartilhamento de tela**

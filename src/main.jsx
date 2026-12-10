@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback, lazy, Suspense } from "react";
-import { AudioAssistant } from "./components/AudioAssistant.jsx";
-import { GuideModal } from "./components/GuideModal.jsx";
+import { HelpCenter } from "./components/HelpCenter.jsx";
 import { accentVariables } from "./accentTheme.js";
 import { freshEvents, newestSeq, patchSoundsWithPlays } from "./playEvents.js";
 import { createRoot } from "react-dom/client";
@@ -154,8 +153,8 @@ function App() {
   const [autoBootTried, setAutoBootTried] = useState(false);
   const [closeChoiceOpen, setCloseChoiceOpen] = useState(false);
   const [chooseMicOnCloseOpen, setChooseMicOnCloseOpen] = useState(false);
-  const [audioAssistantOpen, setAudioAssistantOpen] = useState(false);
-  const [guideTab, setGuideTab] = useState(null);
+  // Central de ajuda: "novidades" | "audio" | "guia" (null = fechada)
+  const [helpTab, setHelpTab] = useState(null);
   const guideCheckedRef = useRef(false);
   const [bootError, setBootError] = useState(null);
   const [bootStatus, setBootStatus] = useState(null);
@@ -1017,7 +1016,7 @@ function App() {
     try { localStorage.setItem("micfudiddo.guideSeen", "1"); } catch { /* sem storage */ }
     // Quem ja usa o app (tem sons ou ja tocou algo) nao precisa do guia.
     const existingUser = (state.sounds?.length || 0) > 0 || (state.totalPlayCount || 0) > 0;
-    if (!existingUser) setGuideTab("first");
+    if (!existingUser) setHelpTab("guia");
   }, [state]);
 
   // Arrastar um slider nao pode selecionar texto da pagina (isso travava o ajuste).
@@ -1207,9 +1206,9 @@ function App() {
         pendingUpdate={pendingUpdate}
         onInstallUpdate={() => window.micfudiddo?.installUpdateNow?.()}
         onOpenUpdate={() => setUpdateAvailable(pendingUpdate)}
-        onOpenGuide={() => setGuideTab("first")}
-        onOpenAssistant={() => setAudioAssistantOpen(true)}
-        onOpenReleases={() => setShowReleasesModal(true)}
+        onOpenGuide={() => setHelpTab("guia")}
+        onOpenAssistant={() => setHelpTab("audio")}
+        onOpenReleases={() => setHelpTab("novidades")}
         appVersion={appVersion}
         onCloseRequest={handleCloseRequest}
       />
@@ -1233,7 +1232,7 @@ function App() {
                 activePreset={activePreset}
                 setPage={setPage}
                 setToast={setToast}
-                openAudioAssistant={() => setAudioAssistantOpen(true)}
+                openAudioAssistant={() => setHelpTab("audio")}
                 profileName={profileName}
                 profileSub={profileSub}
                 profileImage={profileImage}
@@ -1247,7 +1246,7 @@ function App() {
         </ErrorBoundary>
 
         <main className="mainContent">
-          <VoiceNotice state={state} processingActive={processingActive} call={call} setToast={setToast} openAudioAssistant={() => setAudioAssistantOpen(true)} />
+          <VoiceNotice state={state} processingActive={processingActive} call={call} setToast={setToast} openAudioAssistant={() => setHelpTab("audio")} />
           <ErrorBoundary>
             <AudioPlayer
               state={state}
@@ -1427,7 +1426,7 @@ function App() {
                     state={state}
                     call={call}
                     setToast={setToast}
-                    openAudioAssistant={() => setAudioAssistantOpen(true)}
+                    openAudioAssistant={() => setHelpTab("audio")}
                     appVersion={appVersion}
                     updateStatus={updateStatus}
                     autoUpdateCheck={autoUpdateCheck}
@@ -1466,25 +1465,19 @@ function App() {
 
       {/* Modals */}
       <AnimatePresence>
-        {guideTab && (
-          <GuideModal
-            initialTab={guideTab}
+        {helpTab && (
+          <HelpCenter
+            tab={helpTab}
+            onTab={setHelpTab}
             onClose={() => {
               try { localStorage.setItem("micfudiddo.guideSeen", "1"); } catch { /* sem storage */ }
-              setGuideTab(null);
+              setHelpTab(null);
             }}
-          />
-        )}
-        {audioAssistantOpen && (
-          <AudioAssistant
-            state={state}
-            call={call}
-            updateControls={updateControls}
-            setPage={setPage}
-            setToast={setToast}
             appVersion={appVersion}
-            openGuide={(tab) => setGuideTab(tab)}
-            onClose={() => setAudioAssistantOpen(false)}
+            updateReady={silentUpdate?.phase === "ready" || Boolean(pendingUpdate)}
+            updateVersion={silentUpdate?.phase === "ready" ? `v${silentUpdate.version}` : pendingUpdate?.version || ""}
+            onUpdate={() => (silentUpdate?.phase === "ready" ? window.micfudiddo?.installUpdateNow?.() : setUpdateAvailable(pendingUpdate))}
+            audioProps={{ state, call, updateControls, setPage, setToast }}
           />
         )}
         {chooseMicOnCloseOpen && (
@@ -1615,13 +1608,6 @@ function App() {
               </div>
             </div>
           </div>
-        )}
-        {showReleasesModal && (
-          <ReleasesModal
-            onClose={() => setShowReleasesModal(false)}
-            currentVersion={appVersion}
-            onUpdateApp={handleUpdateApp}
-          />
         )}
         {updateAvailable && (
           <UpdateAlertModal

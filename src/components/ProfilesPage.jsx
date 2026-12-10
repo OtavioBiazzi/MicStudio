@@ -1,10 +1,14 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Plus, Check, DotsThreeVertical, Trash, PencilSimple, ArrowsClockwise, Export, UploadSimple, Keyboard, AppWindow
+  Plus, Check, DotsThreeVertical, Trash, PencilSimple, ArrowsClockwise, Export, UploadSimple, Keyboard,
+  GameController, X, Crosshair
 } from "@phosphor-icons/react";
 import { voicePresets } from "../voicePresets";
 import { ContextMenu } from "./ContextMenu";
 import { postAPI } from "../apiClient";
+
+// Perfis: cada um guarda uma voz com todos os ajustes. Ligue um jogo ao perfil e ele entra sozinho quando o jogo
+// fica na tela. Tudo se configura no proprio cartao (sem janela escondida).
 
 const EMOJIS = ["🎙️", "🎮", "💬", "📺", "🎧", "🤖", "👹", "🎤", "🔥", "🌙"];
 
@@ -13,16 +17,142 @@ function describeProfile(profile, voiceName) {
   const parts = [voiceName];
   if (effects) parts.push(`${effects} efeito${effects > 1 ? "s" : ""}`);
   if (profile.controls?.masterMute) parts.push("mudo");
-  return parts.join(" • ");
+  return parts.join(" · ");
+}
+
+// Nome bonito do jogo: o titulo da janela quando foi escolhido da lista ("VALORANT"); senao o arquivo sem ".exe".
+const PROGRAM_NAMES_KEY = "vozlab.programNames";
+function readProgramNames() {
+  try { return JSON.parse(localStorage.getItem(PROGRAM_NAMES_KEY) || "{}") || {}; } catch { return {}; }
+}
+function rememberProgramName(exe, title) {
+  if (!exe || !title) return;
+  try { localStorage.setItem(PROGRAM_NAMES_KEY, JSON.stringify({ ...readProgramNames(), [exe]: String(title).slice(0, 40) })); } catch {}
+}
+function programLabel(exe) {
+  return readProgramNames()[exe] || String(exe || "").replace(/\.exe$/i, "");
+}
+
+function Toggle({ checked, onChange, label }) {
+  return (
+    <label className="pfToggle" aria-label={label}>
+      <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onChange(e.target.checked)} />
+      <i />
+    </label>
+  );
+}
+
+// "+ Jogo": lista os programas abertos agora (ou detecta o proximo que voce abrir).
+function GamePicker({ onPick, setToast, taken }) {
+  const [open, setOpen] = useState(false);
+  const [programs, setPrograms] = useState(null);
+  const [detecting, setDetecting] = useState(0);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    setPrograms(null);
+    postAPI("/api/profiles/running").then((result) => setPrograms(result?.programs || [])).catch(() => setPrograms([]));
+    const close = (event) => { if (!ref.current?.contains(event.target)) setOpen(false); };
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [open]);
+  const detect = async () => {
+    setOpen(false);
+    for (let left = 5; left > 0; left--) {
+      setDetecting(left);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    setDetecting(0);
+    try {
+      const result = await postAPI("/api/profiles/foreground");
+      const exe = result?.process;
+      if (!exe || /vozlab|micfudiddo/i.test(exe)) setToast("Não deu para ver qual jogo era. Tente de novo trocando para ele.");
+      else onPick(exe);
+    } catch (error) {
+      setToast(error.message);
+    }
+  };
+  const list = (programs || []).filter((program) => !taken.includes(program.process));
+  return (
+    <span className="pfPicker" ref={ref}>
+      <button className="pfAddChip" onClick={() => setOpen((value) => !value)} disabled={detecting > 0}>
+        {detecting ? `Troque para o jogo... ${detecting}` : <><Plus size={12} weight="bold" /> Jogo</>}
+      </button>
+      {open && (
+        <div className="pfPop">
+          <span className="pfPopTitle">Programas abertos agora</span>
+          {programs === null && <small className="pfPopHint">Procurando...</small>}
+          {programs && !list.length && <small className="pfPopHint">Nenhum programa aberto. Abra o jogo e tente de novo, ou use a opção abaixo.</small>}
+          {list.map((program) => (
+            <button key={program.process} onClick={() => { rememberProgramName(program.process, program.title); onPick(program.process); setOpen(false); }}>
+              <b>{program.title || programLabel(program.process)}</b>
+              <small>{program.process}</small>
+            </button>
+          ))}
+          <button className="pfPopDetect" onClick={detect}><Crosshair size={14} /> Detectar o jogo que eu abrir (5 s)</button>
+        </div>
+      )}
+    </span>
+  );
+}
+
+function HotkeyField({ value, onChange }) {
+  const [capturing, setCapturing] = useState(false);
+  const capture = (event) => {
+    event.preventDefault();
+    if (event.key === "Escape") { setCapturing(false); return; }
+    const keys = [];
+    if (event.ctrlKey) keys.push("Ctrl");
+    if (event.shiftKey) keys.push("Shift");
+    if (event.altKey) keys.push("Alt");
+    const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+    if (!["Control", "Shift", "Alt", "Meta"].includes(key)) keys.push(key);
+    if (keys.length > 1 || /^F\d+$/.test(key)) {
+      onChange(keys.join("+"));
+      setCapturing(false);
+    }
+  };
+  if (capturing) {
+    return <button className="pfKey capturing" autoFocus onKeyDown={capture} onBlur={() => setCapturing(false)}>Aperte as teclas...</button>;
+  }
+  return value ? (
+    <span className="pfKeyWrap">
+      <button className="pfKey" onClick={() => setCapturing(true)} title="Trocar o atalho"><kbd>{value}</kbd></button>
+      <button className="pfKeyClear" onClick={() => onChange("")} aria-label="Remover atalho"><X size={11} weight="bold" /></button>
+    </span>
+  ) : (
+    <button className="pfAddChip" onClick={() => setCapturing(true)}><Plus size={12} weight="bold" /> Atalho</button>
+  );
+}
+
+function RenameModal({ profile, onSave, onClose }) {
+  const [name, setName] = useState(profile.name);
+  const [emoji, setEmoji] = useState(profile.emoji || EMOJIS[0]);
+  return (
+    <div className="modalOverlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modalContent pfModal">
+        <h3>Nome e ícone</h3>
+        <div className="pfEmojis">
+          {EMOJIS.map((item) => <button key={item} className={emoji === item ? "on" : ""} onClick={() => setEmoji(item)}>{item}</button>)}
+        </div>
+        <input autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onSave({ name, emoji }); }} />
+        <div className="pfModalBtns">
+          <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+          <button className="btn btn-primary" onClick={() => onSave({ name, emoji })}>Salvar</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
   const profiles = state.audioProfiles || [];
   const activeId = state.activeAudioProfileId || "";
+  const settings = state.settings || {};
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState({ name: "", emoji: EMOJIS[0], applyDevices: false });
-  const [editingId, setEditingId] = useState(null);
+  const [draft, setDraft] = useState({ name: "", emoji: EMOJIS[0] });
   const [menu, setMenu] = useState(null);
+  const [renaming, setRenaming] = useState(null);
   const importRef = useRef(null);
 
   const voiceNames = useMemo(() => {
@@ -41,16 +171,17 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
       return false;
     }
   };
+  const patch = (profile, change, success) => run("/api/profiles/update", { id: profile.id, patch: change }, success);
 
   const createProfile = async () => {
     if (!draft.name.trim()) {
       setToast("Dê um nome para o perfil.");
       return;
     }
-    const ok = await run("/api/profiles/create", { ...draft, name: draft.name.trim() }, `Perfil "${draft.name.trim()}" salvo com a voz e os ajustes de agora.`);
+    const ok = await run("/api/profiles/create", { ...draft, name: draft.name.trim(), applyDevices: false }, `Perfil "${draft.name.trim()}" salvo com a voz de agora.`);
     if (ok) {
       setCreating(false);
-      setDraft({ name: "", emoji: EMOJIS[0], applyDevices: false });
+      setDraft({ name: "", emoji: EMOJIS[0] });
     }
   };
 
@@ -58,7 +189,7 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
     const blob = new Blob([JSON.stringify({ app: "micfudiddo", version: 1, profiles }, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "perfis-micfudiddo.json";
+    link.download = "perfis-vozlab.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 2000);
     setToast("Perfis exportados.");
@@ -81,86 +212,86 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
     }
   };
 
+  const autoOn = settings.profileAutoSwitch !== false;
+  const anyGame = profiles.some((profile) => profile.processes?.length);
+
   return (
-    <div className="profilesPage">
-      <div className="profilesHeader">
+    <div className="pfPage">
+      <header className="pfHead">
         <div>
           <h1>Perfis</h1>
-          <p>Guarde sua voz e ajustes. Troque com um clique, por atalho ou sozinho quando abrir um jogo.</p>
+          <p>Cada perfil guarda uma voz com todos os ajustes. Ligue um jogo a ele e a voz entra sozinha.</p>
         </div>
-        <div className="profilesActions">
-          {profiles.some((profile) => profile.processes?.length) && (
-            <label className="profileAutoSwitch" title="Troca de perfil sozinho quando o jogo/programa do perfil fica em primeiro plano. Gasta quase nada do PC.">
-              <input type="checkbox" checked={state.settings?.profileAutoSwitch !== false} onChange={(event) => run("/api/settings", { profileAutoSwitch: event.target.checked }, event.target.checked ? "Troca automática ligada." : "Troca automática desligada.")} />
-              Trocar sozinho pelo jogo
-            </label>
-          )}
-          {profiles.some((profile) => profile.processes?.length) && state.settings?.profileAutoSwitch !== false && (
-            <label className="profileAutoSwitch" title="Quando você sai do jogo, a voz que estava antes volta sozinha (depois de uns segundos, para não trocar num Alt+Tab rápido).">
-              <input type="checkbox" checked={state.settings?.profileRestoreOnExit !== false} onChange={(event) => run("/api/settings", { profileRestoreOnExit: event.target.checked })} />
-              Voltar ao sair
-            </label>
-          )}
-          <button className="btn btn-primary" onClick={() => setCreating((open) => !open)}>
-            <Plus size={14} weight="bold" /> Salvar estado atual
-          </button>
-          <button className="btn btn-ghost" onClick={() => importRef.current?.click()}><UploadSimple size={14} /> Importar</button>
-          <button className="btn btn-ghost" onClick={exportProfiles} disabled={!profiles.length}><Export size={14} /> Exportar</button>
+        <div className="pfHeadBtns">
+          <button className="btn btn-ghost pfIconBtn" onClick={() => importRef.current?.click()} title="Importar perfis"><UploadSimple size={16} /></button>
+          <button className="btn btn-ghost pfIconBtn" onClick={exportProfiles} disabled={!profiles.length} title="Exportar perfis"><Export size={16} /></button>
+          <button className="btn btn-primary" onClick={() => setCreating((open) => !open)}><Plus size={14} weight="bold" /> Salvar a voz atual</button>
           <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={importProfiles} />
         </div>
-      </div>
+      </header>
 
       {creating && (
-        <div className="profileCreate">
-          <div className="profileEmojis">
+        <div className="pfCreate">
+          <div className="pfEmojis">
             {EMOJIS.map((emoji) => (
-              <button key={emoji} className={draft.emoji === emoji ? "active" : ""} onClick={() => setDraft({ ...draft, emoji })} aria-label={`Ícone ${emoji}`}>{emoji}</button>
+              <button key={emoji} className={draft.emoji === emoji ? "on" : ""} onClick={() => setDraft({ ...draft, emoji })} aria-label={`Ícone ${emoji}`}>{emoji}</button>
             ))}
           </div>
           <input
             autoFocus
             value={draft.name}
             maxLength={40}
-            placeholder="Nome do perfil (ex.: Discord, Jogo, Stream)"
+            placeholder="Nome (ex.: Valorant, Discord, Live)"
             onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-            onKeyDown={(event) => { if (event.key === "Enter") createProfile(); }}
+            onKeyDown={(event) => { if (event.key === "Enter") createProfile(); if (event.key === "Escape") setCreating(false); }}
           />
-          <label className="profileCheck">
-            <input type="checkbox" checked={draft.applyDevices} onChange={(event) => setDraft({ ...draft, applyDevices: event.target.checked })} />
-            Também trocar microfone e fone ao aplicar
-          </label>
-          <div className="profileCreateActions">
-            <button className="btn btn-ghost" onClick={() => setCreating(false)}>Cancelar</button>
-            <button className="btn btn-primary" onClick={createProfile}><Check size={14} weight="bold" /> Salvar perfil</button>
-          </div>
-          <small>Vai guardar a voz e os ajustes que estão ativos agora.</small>
+          <button className="btn btn-ghost" onClick={() => setCreating(false)}>Cancelar</button>
+          <button className="btn btn-primary" onClick={createProfile}><Check size={14} weight="bold" /> Salvar</button>
         </div>
+      )}
+
+      {profiles.length > 0 && (
+        <section className="pfAuto">
+          <div className="pfAutoRow">
+            <GameController size={20} weight="duotone" />
+            <span><b>Trocar sozinho pelo jogo</b><small>{anyGame ? "Quando o jogo de um perfil está na tela, o perfil entra sozinho." : "Use o \"+ Jogo\" num perfil para ligar um jogo a ele."}</small></span>
+            <Toggle label="Trocar sozinho pelo jogo" checked={autoOn} onChange={(value) => run("/api/settings", { profileAutoSwitch: value })} />
+          </div>
+          {autoOn && (
+            <div className="pfAutoRow sub">
+              <ArrowsClockwise size={18} />
+              <span><b>Voltar à voz de antes ao sair do jogo</b><small>Espera uns segundos, para não trocar num Alt+Tab rápido.</small></span>
+              <Toggle label="Voltar ao sair do jogo" checked={settings.profileRestoreOnExit !== false} onChange={(value) => run("/api/settings", { profileRestoreOnExit: value })} />
+            </div>
+          )}
+        </section>
       )}
 
       {!profiles.length && !creating && (
-        <div className="profilesEmpty">
-          <div className="profilesEmptyIcon">🎛️</div>
+        <div className="pfEmpty">
+          <span>🎛️</span>
           <h3>Nenhum perfil ainda</h3>
-          <p>Ajuste sua voz do jeito que quiser (na aba Vozes ou no Voice Lab) e clique em <strong>Salvar estado atual</strong>. Depois é só aplicar quando precisar.</p>
+          <p>Deixe a voz do jeito que quer (na aba Vozes ou no Voice Lab) e clique em <b>Salvar a voz atual</b>.</p>
         </div>
       )}
 
-      <div className="profilesGrid">
+      <div className="pfGrid">
         {profiles.map((profile) => {
           const isActive = profile.id === activeId;
+          const games = profile.processes || [];
           return (
-            <div key={profile.id} className={`profileCard ${isActive ? "active" : ""}`}>
-              <div className="profileCardTop">
-                <span className="profileEmoji">{profile.emoji}</span>
-                <div className="profileInfo">
-                  <div className="profileName">{profile.name}</div>
-                  <div className="profileMeta">{describeProfile(profile, voiceNames.get(profile.voiceId) || "Voz personalizada")}</div>
-                </div>
+            <article key={profile.id} className={`pfCard ${isActive ? "active" : ""}`}>
+              <div className="pfTop">
+                <span className="pfEmoji">{profile.emoji}</span>
+                <span className="pfTitle">
+                  <b>{profile.name}</b>
+                  <small>{describeProfile(profile, voiceNames.get(profile.voiceId) || "Voz personalizada")}</small>
+                </span>
+                {isActive && <span className="pfBadge">Em uso</span>}
                 <button
-                  className="profileMore"
+                  className="pfMore"
                   aria-label={`Mais opções de ${profile.name}`}
                   onClick={(event) => {
-                    event.stopPropagation();
                     const rect = event.currentTarget.getBoundingClientRect();
                     setMenu({ x: rect.left, y: rect.bottom, profile });
                   }}
@@ -169,30 +300,50 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
                 </button>
               </div>
 
-              <div className="profileTags">
-                {profile.processes?.length > 0 && <span title={profile.processes.join(", ")}><AppWindow size={12} /> Automático: {profile.processes.slice(0, 2).join(", ")}{profile.processes.length > 2 ? "…" : ""}</span>}
-                {profile.hotkey && <span><Keyboard size={12} /> {profile.hotkey}</span>}
-                {profile.applyDevices && <span>Troca dispositivos</span>}
+              <div className="pfField">
+                <span className="pfLabel"><GameController size={14} /> Jogos</span>
+                <div className="pfChips">
+                  {games.map((exe) => (
+                    <span key={exe} className="pfChip" title={exe}>
+                      {programLabel(exe)}
+                      <button onClick={() => patch(profile, { processes: games.filter((item) => item !== exe) })} aria-label={`Tirar ${exe}`}><X size={10} weight="bold" /></button>
+                    </span>
+                  ))}
+                  <GamePicker
+                    taken={games}
+                    setToast={setToast}
+                    onPick={(exe) => patch(profile, { processes: Array.from(new Set([...games, exe])) }, `Pronto: o perfil entra quando ${programLabel(exe)} estiver na tela.`)}
+                  />
+                </div>
               </div>
 
-              <button
-                className={`btn ${isActive ? "btn-ghost" : "btn-primary"} profileApply`}
-                onClick={() => run("/api/profiles/apply", { id: profile.id })}
-              >
-                {isActive ? <><Check size={14} weight="bold" /> Em uso</> : "Aplicar"}
-              </button>
-            </div>
+              <div className="pfField">
+                <span className="pfLabel"><Keyboard size={14} /> Atalho</span>
+                <HotkeyField value={profile.hotkey} onChange={(hotkey) => patch(profile, { hotkey })} />
+              </div>
+
+              <label className="pfCheck">
+                <input type="checkbox" checked={Boolean(profile.applyDevices)} onChange={(event) => patch(profile, { applyDevices: event.target.checked })} />
+                Também trocar microfone e fone
+              </label>
+
+              <div className="pfActions">
+                <button className={`btn ${isActive ? "btn-ghost" : "btn-primary"}`} disabled={isActive} onClick={() => run("/api/profiles/apply", { id: profile.id })}>
+                  {isActive ? <><Check size={14} weight="bold" /> Em uso</> : "Usar agora"}
+                </button>
+                <button className="btn btn-ghost" onClick={() => patch(profile, { capture: true }, `"${profile.name}" agora guarda a voz de agora.`)} title="Troca a voz guardada pela voz e ajustes de agora">
+                  <ArrowsClockwise size={14} /> Guardar voz de agora
+                </button>
+              </div>
+            </article>
           );
         })}
       </div>
 
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
-          <button onClick={() => { setEditingId(menu.profile.id); setMenu(null); }}>
-            <PencilSimple size={14} /> Editar nome, programas e atalho
-          </button>
-          <button onClick={() => { run("/api/profiles/update", { id: menu.profile.id, patch: { capture: true } }, "Perfil atualizado com o estado atual."); setMenu(null); }}>
-            <ArrowsClockwise size={14} /> Atualizar com o estado atual
+          <button onClick={() => { setRenaming(menu.profile); setMenu(null); }}>
+            <PencilSimple size={14} /> Nome e ícone
           </button>
           <div className="menuSep" role="separator" />
           <button className="danger" onClick={() => { if (confirm(`Excluir o perfil "${menu.profile.name}"?`)) run("/api/profiles/delete", { id: menu.profile.id }, "Perfil excluído."); setMenu(null); }}>
@@ -201,137 +352,15 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
         </ContextMenu>
       )}
 
-      {editingId && (
-        <ProfileEditor
-          profile={profiles.find((p) => p.id === editingId)}
-          call={call}
-          setToast={setToast}
-          onClose={() => setEditingId(null)}
+      {renaming && (
+        <RenameModal
+          profile={renaming}
+          onClose={() => setRenaming(null)}
+          onSave={async ({ name, emoji }) => {
+            if (await patch(renaming, { name, emoji })) setRenaming(null);
+          }}
         />
       )}
-    </div>
-  );
-}
-
-function ProfileEditor({ profile, call, setToast, onClose }) {
-  const [name, setName] = useState(profile?.name || "");
-  const [emoji, setEmoji] = useState(profile?.emoji || EMOJIS[0]);
-  const [processes, setProcesses] = useState((profile?.processes || []).join(", "));
-  const [hotkey, setHotkey] = useState(profile?.hotkey || "");
-  const [applyDevices, setApplyDevices] = useState(Boolean(profile?.applyDevices));
-  const [detecting, setDetecting] = useState(false);
-  const [running, setRunning] = useState(null);
-  if (!profile) return null;
-
-  const addProgram = (exe) => setProcesses((current) => Array.from(new Set([...current.split(",").map((item) => item.trim()).filter(Boolean), exe])).join(", "));
-  // Lista dos programas abertos agora: e so clicar no jogo.
-  const loadRunning = async () => {
-    try {
-      const result = await postAPI("/api/profiles/running");
-      setRunning(result?.programs || []);
-    } catch (error) {
-      setToast(error.message);
-    }
-  };
-
-  const captureHotkey = (event) => {
-    event.preventDefault();
-    const keys = [];
-    if (event.ctrlKey) keys.push("Ctrl");
-    if (event.shiftKey) keys.push("Shift");
-    if (event.altKey) keys.push("Alt");
-    const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
-    if (!["Control", "Shift", "Alt", "Meta"].includes(key)) keys.push(key);
-    if (keys.length > 1 || /^F\d+$/.test(key)) setHotkey(keys.join("+"));
-  };
-
-  // O usuario troca para o programa e o app anota qual era, sem precisar digitar nome de .exe.
-  const detectProgram = async () => {
-    setDetecting(true);
-    setToast("Troque para o programa que quer detectar. Você tem 5 segundos...");
-    await new Promise((resolve) => setTimeout(resolve, 5000));
-    try {
-      const result = await postAPI("/api/profiles/foreground");
-      const exe = result?.process;
-      if (!exe || exe.includes("micfudiddo")) {
-        setToast("Não consegui detectar. Tente de novo trocando para o programa.");
-      } else {
-        setProcesses((current) => Array.from(new Set([...current.split(",").map((item) => item.trim()).filter(Boolean), exe])).join(", "));
-        setToast(`Detectado: ${exe}`);
-      }
-    } catch (error) {
-      setToast(error.message);
-    } finally {
-      setDetecting(false);
-    }
-  };
-
-  const save = async () => {
-    try {
-      await call("/api/profiles/update", {
-        id: profile.id,
-        patch: {
-          name,
-          emoji,
-          hotkey,
-          applyDevices,
-          processes: processes.split(",").map((item) => item.trim()).filter(Boolean)
-        }
-      });
-      setToast("Perfil salvo.");
-      onClose();
-    } catch (error) {
-      setToast(error.message);
-    }
-  };
-
-  return (
-    <div className="modalOverlay" onClick={onClose}>
-      <div className="modalContent" onClick={(event) => event.stopPropagation()} style={{ maxWidth: 480, padding: 24 }}>
-        <h3 className="modalTitle" style={{ margin: "0 0 14px", fontSize: 17, fontWeight: 800 }}>Editar perfil</h3>
-        <div className="profileEmojis">
-          {EMOJIS.map((item) => (
-            <button key={item} className={emoji === item ? "active" : ""} onClick={() => setEmoji(item)}>{item}</button>
-          ))}
-        </div>
-        <div className="labField">
-          <label>Nome</label>
-          <input type="text" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} />
-        </div>
-        <div className="labField">
-          <label>Aplicar automaticamente quando estes programas estiverem em uso</label>
-          <input type="text" value={processes} placeholder="Ex.: discord.exe, valorant.exe" onChange={(event) => setProcesses(event.target.value)} />
-          <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-            <button className="btn btn-ghost" onClick={loadRunning}>Escolher entre os programas abertos</button>
-            <button className="btn btn-ghost" onClick={detectProgram} disabled={detecting}>
-              {detecting ? "Detectando..." : "Detectar o que eu abrir"}
-            </button>
-          </div>
-          {running && (
-            <div className="profileRunning">
-              {running.length === 0 && <small>Nenhum programa com janela aberta. Abra o jogo e tente de novo.</small>}
-              {running.map((program) => (
-                <button key={program.process} onClick={() => { addProgram(program.process); setToast(`Adicionado: ${program.title || program.process}`); }} title={program.process}>
-                  <b>{program.title || program.process}</b><small>{program.process}</small>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="labField">
-          <label>Atalho para aplicar este perfil</label>
-          <input type="text" value={hotkey} readOnly placeholder="Clique aqui e aperte as teclas" onKeyDown={captureHotkey} />
-          {hotkey && <button className="btn btn-ghost" style={{ marginTop: 6 }} onClick={() => setHotkey("")}>Remover atalho</button>}
-        </div>
-        <label className="profileCheck">
-          <input type="checkbox" checked={applyDevices} onChange={(event) => setApplyDevices(event.target.checked)} />
-          Também trocar microfone e fone ao aplicar
-        </label>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}>
-          <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
-          <button className="btn btn-primary" onClick={save}>Salvar</button>
-        </div>
-      </div>
     </div>
   );
 }

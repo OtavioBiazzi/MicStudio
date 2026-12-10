@@ -96,16 +96,10 @@ export function UserPanel({
   const toggleVoice = () => {
     call(voiceOn ? "/api/stop" : "/api/virtual/start").catch((e) => setToast?.(`Não deu para mudar a voz: ${e.message}`));
   };
-  // Fone: liga/desliga o retorno da propria voz; os sons do soundboard acompanham.
+  // Fone: liga/desliga so o retorno da propria voz. Os sons do soundboard tem a chave deles no mixer.
   const toggleHearing = () => {
-    if (hearing) {
-      localStorage.setItem("prev_soundboardMonitor", controls.soundboardMonitor ? "true" : "false");
-      updateControls({ monitor: false, soundboardMonitor: false });
-    } else {
-      const patch = { monitor: true, soundboardMonitor: localStorage.getItem("prev_soundboardMonitor") !== "false" };
-      if ((controls.monitorVolume ?? 1) < 0.05) patch.monitorVolume = 1;
-      updateControls(patch);
-    }
+    if (hearing) updateControls({ monitor: false });
+    else updateControls((controls.monitorVolume ?? 1) < 0.05 ? { monitor: true, monitorVolume: 1 } : { monitor: true });
   };
 
   return (

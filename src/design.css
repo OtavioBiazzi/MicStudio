@@ -1849,9 +1849,9 @@ input[type=range] { touch-action: none; }
 .pfActions { display: flex; gap: 6px; margin-top: 2px; }
 .pfActions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .pfActions .btn:first-child { flex: 1; }
-.pfModal { max-width: 420px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
-.pfModal h3 { margin: 0; font-size: 16px; }
-.pfModal input { height: 38px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text); font: 600 13px var(--font); }
+.pfRenameModal { max-width: 420px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.pfRenameModal h3 { margin: 0; font-size: 16px; }
+.pfRenameModal input { height: 38px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text); font: 600 13px var(--font); }
 .pfModalBtns { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Layout travado: o corpo do app nunca "escorrega" para o lado ou para cima.

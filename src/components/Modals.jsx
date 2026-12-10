@@ -1644,6 +1644,10 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.13.2": `### Versão 2.13.2
+
+- A janela do perfil (sua e dos amigos na sala) estava com uma moldura cinza a mais em volta do cartão. Voltou ao normal.
+`,
   "v2.13.1": `### Versão 2.13.1
 
 **Tela não escorrega mais**

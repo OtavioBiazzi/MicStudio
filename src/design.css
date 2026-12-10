@@ -389,7 +389,7 @@ html, body, #root {
 .audioPlayerAnchor {
   position: fixed !important;
   left: 50% !important;
-  bottom: 126px !important;
+  bottom: 20px !important;
   transform: translateX(-50%) !important;
   width: min(720px, calc(100vw - 340px)) !important;
   z-index: 90 !important;
@@ -470,7 +470,7 @@ html, body, #root {
 
 
 /* ===== Voice Lab: cabecalho com acoes no topo, layout em duas colunas ===== */
-.voiceLab { padding-bottom: 130px; }
+.voiceLab { padding-bottom: 40px; }
 .voiceLab .labHeader {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
 }
@@ -510,7 +510,7 @@ input[type=range] { touch-action: none; }
 
 
 /* ===== Perfis ===== */
-.profilesPage { padding-bottom: 130px; }
+.profilesPage { padding-bottom: 40px; }
 .profilesHeader { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .profilesHeader h1 { margin: 0 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
 .profilesHeader p { margin: 0; max-width: 620px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
@@ -614,7 +614,7 @@ input[type=range] { touch-action: none; }
    CONFIGURACOES (tela refeita): menu lateral agrupado, conteudo com largura
    confortavel, linhas "texto a esquerda / controle a direita".
    ===================================================================== */
-.cfg { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1180px; padding-bottom: 130px; }
+.cfg { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1180px; padding-bottom: 40px; }
 .cfg-nav { position: sticky; top: 12px; display: grid; gap: 18px; }
 .cfg-nav-group { display: grid; gap: 4px; }
 .cfg-nav-label { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); padding: 0 12px 4px; }
@@ -692,7 +692,7 @@ input[type=range] { touch-action: none; }
 
 
 /* ===== Favoritos ===== */
-.favPage { padding-bottom: 130px; display: grid; gap: 8px; }
+.favPage { padding-bottom: 40px; display: grid; gap: 8px; }
 .favHeader h1 { margin: 0 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
 .favHeader p { margin: 0 0 8px; max-width: 620px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
 .favPage .favSection { margin-top: 14px; }
@@ -765,7 +765,7 @@ input[type=range] { touch-action: none; }
 /* =====================================================================
    EXPLORAR SONS (refeito): cabecalho, busca, abas, popover de filtros e cards limpos
    ===================================================================== */
-.exPage { display: grid; gap: 14px; padding-bottom: 130px; }
+.exPage { display: grid; gap: 14px; padding-bottom: 40px; }
 .exHeader { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .exHeader h1 { margin: 0 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
 .exHeader p { margin: 0; font-size: 13px; color: var(--text-secondary); }
@@ -952,7 +952,7 @@ input[type=range] { touch-action: none; }
 .ttsLangMore option { background: var(--bg-card); color: var(--text); }
 
 /* ===== Compartilhar tela ===== */
-.ssPage { display: grid; gap: 16px; padding-bottom: 130px; }
+.ssPage { display: grid; gap: 16px; padding-bottom: 40px; }
 .ssHeader { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .ssHeader h1 { margin: 0 0 4px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
 .ssHeader p { margin: 0; font-size: 13px; color: var(--text-secondary, var(--text-muted)); }
@@ -1168,7 +1168,7 @@ input[type=range] { touch-action: none; }
 .rmModalHead svg { color: var(--purple-light, var(--purple)); }
 .rmModalActions { display: flex; justify-content: flex-end; gap: 8px; }
 
-.rmRoom { display: flex; flex-direction: column; gap: 12px; height: calc(100vh - 186px); min-height: 520px; }
+.rmRoom { display: flex; flex-direction: column; gap: 12px; height: calc(100vh - 100px); min-height: 520px; }
 .rmTop { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: var(--radius-md); background: var(--bg-card); border: 1px solid var(--border); }
 .rmTopTitle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
 .rmTopTitle > svg { color: var(--text-muted); flex: none; }
@@ -1623,3 +1623,114 @@ input[type=range] { touch-action: none; }
 .aiHelp .btn { flex: none; white-space: nowrap; }
 .rmSoundSearch:focus-within { border-color: rgba(var(--accent-rgb), .6); }
 .rmSoundSearch input, .rmSoundSearch input:focus { border: none !important; box-shadow: none !important; outline: none !important; background: transparent !important; padding: 0 !important; height: auto; }
+
+/* ===================== Barra do topo (estilo Discord) ===================== */
+.appTitlebar { gap: 8px; }
+.tbNav { display: flex; gap: 2px; }
+.tbNav button, .tbHelp > button, .tbUpdate { width: 30px; height: 28px; display: grid; place-items: center; border: none; border-radius: 7px; background: none; color: var(--text-muted); cursor: pointer; transition: background .15s, color .15s; }
+.tbNav button:hover:not(:disabled), .tbHelp > button:hover, .tbHelp > button.on { background: rgba(255, 255, 255, .07); color: var(--text); }
+.tbNav button:disabled { opacity: .35; cursor: default; }
+.tbTitle { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--text); pointer-events: none; white-space: nowrap; }
+.tbTitle svg { color: var(--text-muted); }
+.tbRight { display: flex; align-items: center; gap: 4px; }
+.tbDivider { width: 1px; height: 18px; margin: 0 4px; background: var(--border); }
+.tbUpdate.ready { color: #3ba55d; }
+.tbUpdate.ready:hover { background: rgba(59, 165, 93, .15); color: #4fd27a; }
+.tbUpdate.busy { position: relative; cursor: default; color: var(--text-muted); }
+.tbUpdate.busy::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: conic-gradient(#3ba55d var(--p), transparent 0); -webkit-mask: radial-gradient(circle, transparent 9px, #000 10px); mask: radial-gradient(circle, transparent 9px, #000 10px); }
+.tbHelp { position: relative; }
+.tbMenu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 200; min-width: 200px; display: flex; flex-direction: column; padding: 6px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
+.tbMenu button { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: none; border-radius: 7px; background: none; color: var(--text); font: 600 13px var(--font); text-align: left; cursor: pointer; }
+.tbMenu button:hover { background: rgba(var(--accent-rgb), .18); }
+.tbMenu small { padding: 6px 10px 2px; margin-top: 4px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); }
+
+/* ===================== Painel do usuario (estilo Discord) ===================== */
+.userPanel { position: relative; width: 100%; display: flex; flex-direction: column; gap: 0; padding: 0; overflow: visible; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); }
+.upUser { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 3px 2px 3px 3px; border: none; border-radius: 8px; background: none; color: var(--text); cursor: pointer; text-align: left; }
+.upUser:hover { background: rgba(255, 255, 255, .06); }
+.upAvatar { position: relative; flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; overflow: visible; }
+.upAvatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.upAvatar > img { clip-path: circle(50%); }
+.upStatus { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--bg-card); background: #80848e; }
+.upStatus.on { background: #23a55a; }
+.upStatus.muted { background: #f23f43; }
+.upText { min-width: 0; display: flex; flex-direction: column; }
+.upText b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upText small { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upBtns { display: flex; align-items: center; gap: 0; flex: none; }
+.upSplit { display: flex; border-radius: 8px; }
+.upSplit:hover, .upSplit.open { background: rgba(255, 255, 255, .06); }
+.upSplit button, .upGear { position: relative; height: 32px; display: grid; place-items: center; border: none; border-radius: 8px; background: none; color: var(--text-secondary); cursor: pointer; }
+.upSplit button { width: 26px; }
+.upSplit button.caret { width: 12px; margin-left: -3px; color: var(--text-muted); }
+.upSplit button:hover, .upGear:hover { color: var(--text); }
+.upSplit button.danger { color: #f23f43; }
+.upSlash { position: absolute; width: 22px; height: 2px; background: #f23f43; transform: rotate(-45deg); border-radius: 2px; box-shadow: 0 0 0 1.5px var(--bg-card); }
+.upGear { width: 28px; }
+.upGear:hover { background: rgba(255, 255, 255, .06); }
+.upGear:hover svg { transform: rotate(45deg); }
+.upGear svg { transition: transform .25s ease; }
+.upMenu { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 120; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 14px 34px rgba(0, 0, 0, .55); }
+.upSwitch { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer; }
+.upSwitch input { display: none; }
+.upSwitch i { position: relative; flex: none; width: 34px; height: 20px; border-radius: 999px; background: #4e5058; transition: background .15s; }
+.upSwitch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.upSwitch input:checked + i { background: #23a55a; }
+.upSwitch input:checked + i::after { transform: translateX(14px); }
+.upSlider { display: flex; flex-direction: column; gap: 5px; }
+.upSlider span { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--text-secondary); }
+.upSlider em { margin-left: auto; font-style: normal; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.upSlider input { width: 100%; accent-color: var(--purple); }
+.upSep { height: 1px; background: var(--border); }
+.upLinks { display: flex; flex-direction: column; gap: 2px; }
+.upLinks button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: none; border-radius: 7px; background: none; color: var(--text-secondary); font: 600 12px var(--font); text-align: left; cursor: pointer; }
+.upLinks button:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+@media (max-width: 900px) {
+  .userPanel { flex-direction: column; padding: 6px 2px; }
+  .upText { display: none; }
+  .upBtns { flex-direction: column; }
+  .upSplit button.caret { display: none; }
+  .upMenu { position: fixed; left: 68px; right: auto; bottom: 10px; width: 260px; } /* fixo: a barra lateral estreita cortaria */
+}
+
+/* ===================== Faixa de aviso no topo do conteudo ===================== */
+.noticeBar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 7px 14px; background: #5865f2; color: #fff; font-size: 12.5px; font-weight: 600; }
+.noticeBar.danger { background: #da373c; }
+.noticeBar button { height: 24px; padding: 0 10px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, .8); background: transparent; color: #fff; font: 700 11.5px var(--font); cursor: pointer; }
+.noticeBar button:hover { background: rgba(255, 255, 255, .15); }
+.noticeBar button.ghost { border-color: transparent; text-decoration: underline; }
+.noticeBar button.close { text-decoration: none; padding: 0 6px; }
+.upRow { display: flex; align-items: center; gap: 2px; padding: 4px; }
+/* Cartao da voz (como o "Voz conectada" do Discord) */
+.upVoice { display: flex; align-items: center; gap: 2px; padding: 5px 4px; border-bottom: 1px solid var(--border); }
+.upVoiceInfo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 2px; border: none; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.upVoiceInfo:hover { background: rgba(255, 255, 255, .05); }
+.upVoiceArt { flex: none; width: 30px; height: 30px; border-radius: 9px; overflow: hidden; display: grid; place-items: center; color: #b5bac1; font-size: 16px; box-shadow: 0 0 0 2px transparent; transition: box-shadow .2s; }
+.upVoiceArt img { width: 100%; height: 100%; object-fit: cover; }
+.upVoice.on .upVoiceArt { box-shadow: 0 0 0 2px #23a55a; }
+.upVoice.normal .upVoiceArt { box-shadow: 0 0 0 2px #f0b232; }
+.upVoice.trouble .upVoiceArt { box-shadow: 0 0 0 2px #f23f43; }
+.upVoiceText { min-width: 0; display: flex; flex-direction: column; }
+.upVoiceText b { font-size: 11.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #949ba4; }
+.upVoice.on .upVoiceText b { color: #23a55a; }
+.upVoice.normal .upVoiceText b { color: #f0b232; }
+.upVoice.trouble .upVoiceText b { color: #f23f43; }
+.upVoiceText small { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upVoiceBtns { display: flex; gap: 0; flex: none; }
+.upVoiceBtns button { width: 27px; height: 28px; display: grid; place-items: center; border: none; border-radius: 7px; background: none; color: var(--text-secondary); cursor: pointer; transition: background .15s, color .15s; }
+.upVoiceBtns button:hover:not(:disabled), .upVoiceBtns button.on { background: rgba(255, 255, 255, .07); color: var(--text); }
+.upVoiceBtns button:disabled { opacity: .35; cursor: default; }
+.upVoiceBtns button.amber { color: #f0b232; }
+.upPower { color: #949ba4 !important; }
+.upPower.on { color: #23a55a !important; }
+.upPower:hover { background: rgba(255, 255, 255, .07); }
+.upVoice.trouble .upPower { color: #f23f43 !important; }
+/* foto acende quando voce fala (igual ao Discord) */
+.upAvatar::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 2px #23a55a; opacity: 0; transition: opacity .12s; pointer-events: none; }
+.upAvatar.speaking::before { opacity: 1; }
+@media (max-width: 900px) {
+  .upVoice { flex-direction: column; padding: 6px 2px; }
+  .upVoiceText { display: none; }
+  .upVoiceBtns { flex-direction: column; }
+  .upRow { flex-direction: column; padding: 6px 2px; }
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Microphone, MicrophoneSlash, Headphones, Waveform, ArrowCounterClockwise, Stop, SpeakerHigh,
-  MusicNotes, Question, SlidersHorizontal, ArrowsLeftRight
+  Microphone, MicrophoneSlash, MicrophoneStage, Headphones, Waveform, ArrowCounterClockwise, SpeakerHigh,
+  MusicNotes, SlidersHorizontal, X
 } from "@phosphor-icons/react";
 import { profileGradient } from "./ProfileCard";
 
@@ -17,26 +17,41 @@ function voiceImage(id) {
   return null;
 }
 
-function Switch({ checked, onChange, label }) {
+// Linhas do Mixer Rapido de antes: ganho e volume de 0 a 100 com caixinha para digitar; retornos em %.
+function MixerNumber({ label, icon: Icon, value, onChange }) {
   return (
-    <label className="upSwitch">
-      <span>{label}</span>
-      <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onChange(e.target.checked)} />
-      <i />
-    </label>
+    <div className="mixer-row">
+      <div className="row-label">
+        <Icon size={14} className="row-icon" />
+        <span className="label-text">{label}</span>
+      </div>
+      <div className="slider-wrapper">
+        <input type="range" min={0} max={100} step={0.01} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mixer-slider" />
+        <input className="slider-value-input" type="number" min={0} max={100} step={0.01} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={`Valor: ${label}`} />
+      </div>
+    </div>
   );
 }
 
-function Slider({ label, value, min, max, step = 0.01, format, onChange, icon: Icon, disabled = false }) {
+function MixerPercent({ label, icon: Icon, value, onChange, on = true, onToggle }) {
   return (
-    <label className={`upSlider ${disabled ? "disabled" : ""}`}>
-      <span>{Icon && <Icon size={13} />} {label} <em>{format(value)}</em></span>
-      <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} />
-    </label>
+    <div className={`mixer-row ${on ? "" : "is-off"}`}>
+      <div className="row-label">
+        <Icon size={14} className="row-icon" />
+        <span className="label-text">{label}</span>
+        {onToggle && (
+          <button className={`mixer-row-toggle ${on ? "on" : ""}`} onClick={onToggle} title={on ? "Parar de ouvir" : "Ouvir no fone"} aria-pressed={on}>
+            {on ? "Ligado" : "Desligado"}
+          </button>
+        )}
+      </div>
+      <div className="slider-wrapper">
+        <input type="range" min={0} max={300} step={1} value={Math.round(value * 100)} disabled={!on} onChange={(e) => onChange(Number(e.target.value) / 100)} className="mixer-slider" />
+        <span className="slider-value">{Math.round(value * 100)}%</span>
+      </div>
+    </div>
   );
 }
-
-const percent = (value) => `${Math.round(value * 100)}%`;
 
 export function UserPanel({
   state,
@@ -92,7 +107,6 @@ export function UserPanel({
       updateControls(patch);
     }
   };
-  const go = (page) => { setOpen(false); setPage(page); };
 
   return (
     <div className="userPanel" ref={ref}>
@@ -109,7 +123,7 @@ export function UserPanel({
           <input type="checkbox" checked={voiceOn} onChange={toggleVoice} aria-label={voiceOn ? "Desligar a voz" : "Ligar a voz"} />
           <i />
         </label>
-        <button className={`upAdjust ${open ? "on" : ""}`} onClick={() => setOpen((value) => !value)} title="Ajustes de som" aria-label="Ajustes de som">
+        <button className={`upAdjust ${open ? "on" : ""}`} onClick={() => setOpen((value) => !value)} title="Mixer rápido" aria-label="Mixer rápido">
           <SlidersHorizontal size={16} />
         </button>
       </div>
@@ -148,41 +162,64 @@ export function UserPanel({
         </span>
       </div>
 
-      {/* ---------- um painel so com todos os ajustes ---------- */}
+      {/* ---------- Mixer Rapido (o mesmo de antes), abrindo ao lado da barra lateral ---------- */}
       {open && (
-        <div className="upMenu" role="dialog" aria-label="Ajustes de som">
-          <div className="upMenuHead">
-            <b>Ajustes de som</b>
-            <button onClick={() => updateControls({ masterMicGain: 1, masterVoiceVolume: 1, masterPitch: 0, monitorVolume: 1, soundboardMonitorVolume: 0.65 })} title="Voltar tudo ao padrão">
-              <ArrowCounterClockwise size={13} /> Padrão
-            </button>
+        <div className="dock-quick-mixer upMixer" role="dialog" aria-label="Mixer rápido">
+          <div className="mixer-header">
+            <div className="mixer-title">
+              <SlidersHorizontal size={16} color="var(--purple)" />
+              <h4>Mixer Rápido</h4>
+            </div>
+            <div className="mixer-header-actions">
+              <button
+                className="mixer-action-btn reset"
+                title="Resetar Valores"
+                onClick={() => updateControls({
+                  gain: 1.0,
+                  masterMicGain: 1.0,
+                  masterVoiceVolume: 1.0,
+                  masterPitch: 0.0,
+                  masterMute: false,
+                  monitor: true,
+                  monitorVolume: 1.0,
+                  soundboardMonitor: true,
+                  soundboardMonitorVolume: 0.65,
+                  pitch: 0.0
+                })}
+              >
+                <ArrowCounterClockwise size={12} />
+                <span>Redefinir</span>
+              </button>
+              <button className="mixer-action-btn close" title="Fechar" onClick={() => setOpen(false)}>
+                <X size={14} />
+              </button>
+            </div>
           </div>
+          <div className="mixer-body">
+            <span className="mixer-section">Sai no microfone <em>o que os outros ouvem</em></span>
+            <MixerNumber label="Ganho do Microfone" icon={Microphone} value={Number(controls.masterMicGain ?? 1)} onChange={(v) => updateControls({ masterMicGain: v })} />
+            <MixerNumber label="Volume da Voz" icon={MicrophoneStage} value={Number(controls.masterVoiceVolume ?? 1)} onChange={(v) => updateControls({ masterVoiceVolume: v })} />
+            <div className="mixer-row">
+              <div className="row-label">
+                <Waveform size={14} className="row-icon" />
+                <span className="label-text">Pitch</span>
+              </div>
+              <div className="slider-wrapper">
+                <input type="range" min={-36} max={36} step={1} value={controls.masterPitch ?? 0} onChange={(e) => updateControls({ masterPitch: Number(e.target.value) })} className="mixer-slider" />
+                <span className="slider-value">{(controls.masterPitch ?? 0) > 0 ? `+${controls.masterPitch}` : controls.masterPitch ?? 0}st</span>
+              </div>
+            </div>
 
-          <section>
-            <h4>Voz</h4>
-            <Switch label="Voz ligada" checked={voiceOn} onChange={toggleVoice} />
-            <Slider label="Volume" icon={SpeakerHigh} value={Number(controls.masterVoiceVolume ?? 1)} min={0} max={4} format={percent} onChange={(v) => updateControls({ masterVoiceVolume: v })} />
-            <Slider label="Pitch" icon={Waveform} value={Number(controls.masterPitch ?? 0)} min={-24} max={24} step={1} format={(v) => `${v > 0 ? "+" : ""}${v}`} onChange={(v) => updateControls({ masterPitch: v })} />
-          </section>
-
-          <section>
-            <h4>Microfone</h4>
-            <Switch label="Mudo" checked={muted} onChange={toggleMute} />
-            <Slider label="Ganho" icon={Microphone} value={Number(controls.masterMicGain ?? 1)} min={0} max={4} format={percent} onChange={(v) => updateControls({ masterMicGain: v })} />
-          </section>
-
-          <section>
-            <h4>No seu fone</h4>
-            <Switch label="Ouvir a minha voz" checked={hearing} onChange={toggleHearing} />
-            <Slider label="Minha voz" icon={Headphones} value={Number(controls.monitorVolume ?? 1)} min={0} max={3} format={percent} disabled={!hearing} onChange={(v) => updateControls({ monitorVolume: v })} />
-            <Switch label="Ouvir os sons" checked={Boolean(controls.soundboardMonitor)} onChange={(v) => updateControls({ soundboardMonitor: v })} />
-            <Slider label="Sons" icon={MusicNotes} value={Number(controls.soundboardMonitorVolume ?? 0.65)} min={0} max={3} format={percent} disabled={!controls.soundboardMonitor} onChange={(v) => updateControls({ soundboardMonitorVolume: v })} />
-          </section>
-
-          <div className="upLinks">
-            <button onClick={() => go("vozes")}><ArrowsLeftRight size={14} /> Trocar de voz</button>
-            <button onClick={() => call("/api/sounds/stop").then(() => setToast?.("Sons parados.")).catch(() => {})}><Stop size={14} weight="fill" /> Parar todos os sons</button>
-            <button onClick={() => { setOpen(false); openAudioAssistant?.(); }}><Question size={14} /> Problemas de áudio?</button>
+            <span className="mixer-section">No seu fone <em>igual ao que sai, no volume que você quiser</em></span>
+            <MixerPercent label="Retorno da Voz" icon={SpeakerHigh} value={Number(controls.monitorVolume ?? 1)} on={hearing} onToggle={toggleHearing} onChange={(v) => updateControls({ monitorVolume: v })} />
+            <MixerPercent label="Retorno dos Sons" icon={MusicNotes} value={Number(controls.soundboardMonitorVolume ?? 0.65)} on={Boolean(controls.soundboardMonitor)} onToggle={() => updateControls({ soundboardMonitor: !controls.soundboardMonitor })} onChange={(v) => updateControls({ soundboardMonitorVolume: v })} />
+            <button
+              className="mixer-same"
+              onClick={() => updateControls({ monitor: true, soundboardMonitor: true, monitorVolume: 1, soundboardMonitorVolume: 1 })}
+              title="Retornos em 100%: você ouve exatamente o que sai no microfone"
+            >
+              <Headphones size={14} /> Ouvir igual ao microfone (100%)
+            </button>
           </div>
         </div>
       )}

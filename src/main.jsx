@@ -131,6 +131,16 @@ function App() {
       return target;
     });
   }, []);
+  // Protecao: nada no app deve rolar para o lado. Se a barra lateral ou a pagina rolarem na horizontal (o Chromium
+  // deixa isso acontecer ao arrastar uma selecao ate a borda), volta para o lugar na hora.
+  useEffect(() => {
+    const fix = (event) => {
+      const el = event.target;
+      if (el instanceof Element && el.scrollLeft && (el.classList.contains("sidebar") || el.classList.contains("mainContent"))) el.scrollLeft = 0;
+    };
+    document.addEventListener("scroll", fix, true);
+    return () => document.removeEventListener("scroll", fix, true);
+  }, []);
   useEffect(() => {
     const onMouse = (event) => {
       if (event.button === 3) { event.preventDefault(); goBack(); }

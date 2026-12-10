@@ -1853,3 +1853,13 @@ input[type=range] { touch-action: none; }
 .pfModal h3 { margin: 0; font-size: 16px; }
 .pfModal input { height: 38px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text); font: 600 13px var(--font); }
 .pfModalBtns { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Layout travado: o corpo do app nunca "escorrega" para o lado ou para cima.
+   overflow: clip proibe qualquer rolagem (ate a de codigo ou de arrastar selecao), e minmax(0, ...) impede que
+   um conteudo largo estique as colunas para fora da janela. */
+.appFrame { grid-template-rows: auto minmax(0, 1fr); overflow: clip; }
+.appBody { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; overflow: clip; }
+.mainContent, .sidebar { min-width: 0; min-height: 0; }
+/* Tela de abertura: os botoes da janela ficam na direita, como no resto do app */
+.appTitlebar > .windowControls:only-child { margin-left: auto; }
+.pfEmpty svg { color: var(--text-muted); }

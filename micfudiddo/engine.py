@@ -912,7 +912,9 @@ class AudioEngine:
             processed = hard_clip_for_output(mixed)
             monitor_mix = np.zeros_like(processed)
             if monitor_enabled:
-                monitor_mix += voice_bus * np.float32(monitor_volume)
+                # O retorno toca a voz do jeito que ela SAI no microfone: com volume alto demais, a saida achata
+                # (estoura) e voce ouve isso no fone tambem. Com o retorno em 100% e igual ao que os outros ouvem.
+                monitor_mix += hard_clip_for_output(voice_bus) * np.float32(monitor_volume)
             if soundboard_monitor_enabled:
                 monitor_mix += soundboard_local_mix * np.float32(soundboard_monitor_volume)
 

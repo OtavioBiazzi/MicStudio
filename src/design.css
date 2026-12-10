@@ -1766,3 +1766,13 @@ input[type=range] { touch-action: none; }
   .helpNavTitle, .helpVersion { display: none; }
 }
 .readme-rendered li.mdSub { margin-left: 18px; list-style-type: circle; }
+/* Mixer Rapido: abre ao lado da barra lateral (nao fica espremido nela) */
+.dock-quick-mixer.upMixer { position: fixed; left: calc(var(--sidebar-width) + 10px); right: auto; bottom: 12px; width: 380px; max-width: calc(100vw - var(--sidebar-width) - 24px); max-height: calc(100vh - 70px); overflow-y: auto; }
+.upMixer .mixer-section { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; font-size: 12px; font-weight: 800; color: var(--text); }
+.upMixer .mixer-section em { font-style: normal; font-size: 11px; font-weight: 500; color: var(--text-muted); }
+.upMixer .mixer-section:not(:first-child) { margin-top: 8px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .06); }
+.upMixer .mixer-row-toggle { margin-left: auto; height: 20px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--border); background: none; color: var(--text-muted); font: 700 10.5px var(--font); cursor: pointer; text-transform: none; letter-spacing: 0; }
+.upMixer .mixer-row-toggle.on { background: var(--purple-soft); border-color: var(--purple); color: var(--text); }
+.upMixer .mixer-row.is-off .slider-wrapper { opacity: .4; }
+.upMixer .mixer-same { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: none; color: var(--text-secondary); font: 600 11.5px var(--font); cursor: pointer; }
+.upMixer .mixer-same:hover { color: var(--text); border-color: var(--purple); }

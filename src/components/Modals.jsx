@@ -1644,6 +1644,17 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.12.3": `### Versão 2.12.3
+
+**Mixer Rápido de volta, melhorado**
+- O botão de ajustes ao lado da chave da voz abre o **Mixer Rápido**, agora ao lado da barra lateral (não fica mais espremido).
+- **Ganho do microfone** e **Volume da voz** de 0 a 100, com a caixinha para digitar o valor, como antes. Pitch em st.
+- Separado em **Sai no microfone** (o que os outros ouvem) e **No seu fone**, com liga/desliga do retorno da voz e dos sons na própria linha.
+- Botão **Ouvir igual ao microfone (100%)**.
+
+**O fone toca igual ao que sai**
+- Se a sua voz estiver alta demais e estourando para os outros, agora você ouve o estouro no fone também. Com o retorno em 100%, você ouve exatamente o que sai no microfone.
+`,
   "v2.12.2": `### Versão 2.12.2
 
 **Atualização aparece sempre**

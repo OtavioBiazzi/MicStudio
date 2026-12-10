@@ -21,7 +21,7 @@ import {
 } from "@phosphor-icons/react";
 import { useScreenShare } from "../screenShare";
 
-const voiceImageModules = import.meta.glob("../../assets/voices/*.png", { eager: true, import: "default" });
+const voiceImageModules = import.meta.glob("../../assets/voices/*.webp", { eager: true, import: "default" });
 function getVoiceImage(id) {
   for (const [path, url] of Object.entries(voiceImageModules)) {
     if (path.includes(`/${id}.`)) return url;

@@ -1,7 +1,7 @@
 // Atalhos globais que funcionam sem a interface aberta (janela liberada na bandeja).
 // Cada funcao fala direto com o backend de audio e devolve o texto do aviso, ou null se a acao precisa da interface.
 
-const NATIVE_ACTIONS = new Set(["mute_mic", "toggle_soundboard", "toggle_voicechanger"]);
+const NATIVE_ACTIONS = new Set(["mute_mic", "toggle_soundboard", "toggle_voicechanger", "stop_sounds"]);
 
 function isNativeAction(action) {
   return NATIVE_ACTIONS.has(action);
@@ -23,6 +23,11 @@ async function runHotkeyNatively(action, { api, fetchImpl = fetch }) {
     });
     if (!response.ok) throw new Error(`${path} ${response.status}`);
   };
+
+  if (action === "stop_sounds") {
+    await post("/api/sounds/stop");
+    return "Sons parados";
+  }
 
   const runtime = await getRuntime();
   const controls = runtime.controls || {};

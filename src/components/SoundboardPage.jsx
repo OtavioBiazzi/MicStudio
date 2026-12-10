@@ -10,6 +10,7 @@ import { useDragScroll } from "../useDragScroll";
 import { formatTime, formatLastUsed, filePathToUrl, copyTextToClipboard } from "../utils";
 import { AdvancedSoundEditorModal, YoutubeImportModal, TTSModal } from "./Modals";
 import { ContextMenu } from "./ContextMenu";
+import { LevelToggle, SoundLevelChoice } from "./LevelToggle";
 import "./soundboard.css";
 
 // Card de som: memoizado. So re-renderiza quando o proprio som, o estado de tocar/favorito/ativo muda,
@@ -364,6 +365,7 @@ export function SoundboardPage({
           <input placeholder="Buscar som..." value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <div className="sbActions">
+          <LevelToggle state={state} call={call} setToast={setToast} />
           <div className="sbMenuWrap" onClick={(e) => e.stopPropagation()}>
             <button className="btn btn-primary" onClick={() => setAddMenuOpen((open) => !open)} aria-haspopup="menu" aria-expanded={addMenuOpen}>
               <Plus size={14} weight="bold" /> Adicionar
@@ -791,6 +793,9 @@ export function SoundboardQuickPanel({
   const [shortcut, setShortcut] = useState(sound.shortcut || "");
   const [volume, setVolume] = useState(sound.volume);
   const [loop, setLoop] = useState(!!sound.loop);
+  const [levelMode, setLevelMode] = useState(sound.level_mode || "auto");
+  useEffect(() => { setLevelMode(sound.level_mode || "auto"); }, [sound.id, sound.level_mode]);
+  const levelingOn = state?.settings?.soundLevelingEnabled !== false;
 
   // Volume: o slider e local e fluido; o backend recebe so o valor mais recente (nao um POST por pixel)
   // e respostas atrasadas nao puxam o botao de volta no meio do arrasto.
@@ -1005,6 +1010,13 @@ export function SoundboardQuickPanel({
                 <span className="toggleTrack" />
               </label>
             </div>
+
+            {levelingOn && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 16 }}>
+                <span style={{ fontSize: 12, color: "var(--text-secondary)", fontWeight: 700 }} title="Não muda o volume acima: só ajusta na hora de tocar.">Volume ao tocar</span>
+                <SoundLevelChoice value={levelMode} onChange={(value) => { setLevelMode(value); handleSaveField("level_mode", value); }} />
+              </div>
+            )}
           </div>
         </div>
 

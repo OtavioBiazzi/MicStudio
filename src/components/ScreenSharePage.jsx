@@ -4,7 +4,8 @@ import {
   Info, StopCircle, SpeakerHigh, SpeakerSlash, SpeakerSimpleHigh, ArrowsLeftRight, Question, CaretDown, ArrowSquareOut,
   Users, Crown, Hash, PaperPlaneRight, Plus, Eye, EyeSlash, Screencast, ChatsCircle, UsersThree, SignIn,
   Play, Stop, Check, DownloadSimple, MusicNotes, MagnifyingGlass, ImageSquare, PlusCircle, Microphone, FileAudio,
-  PictureInPicture, UserCircle, Crosshair, Smiley, SidebarSimple, ChatCircleDots, Gauge
+  PictureInPicture, UserCircle, Crosshair, Smiley, ChatCircleDots, Gauge, ArrowBendUpLeft, MagnifyingGlassMinus,
+  Waveform
 } from "@phosphor-icons/react";
 import { ProfileCard, ProfilePhoto } from "./ProfileCard";
 import { useDetailMode } from "../detailMode";
@@ -13,7 +14,7 @@ import {
   leaveRoom, createRoomId, startDiscovery, stopDiscovery, probeRoom, readRecentHosts, forgetRecentHost, readHostPrefs,
   saveHostPrefs, startShare, stopShare, watch, unwatch, setFocus, sendChat, setChatVisible, kickMember, readVolume,
   saveVolume, clearScreenShareError, installScreenShareBridge, REACTIONS, react, sendImage, sendSound, saveSoundToDisk,
-  saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality
+  saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName
 } from "../screenShare";
 
 const RADMIN_URL = "https://www.radmin-vpn.com/br/";
@@ -45,7 +46,7 @@ function openRadmin() {
   else window.open(RADMIN_URL, "_blank", "noopener");
 }
 
-function VideoView({ stream, muted = true, volume = 1, className = "", onDoubleClick }) {
+function VideoView({ stream, muted = true, volume = 1, className = "", onDoubleClick, style }) {
   const ref = useRef(null);
   useEffect(() => {
     const video = ref.current;
@@ -56,7 +57,7 @@ function VideoView({ stream, muted = true, volume = 1, className = "", onDoubleC
   useEffect(() => {
     if (ref.current) ref.current.volume = Math.min(1, Math.max(0, volume));
   }, [volume]);
-  return <video ref={ref} className={className} autoPlay playsInline muted={muted} onDoubleClick={onDoubleClick} />;
+  return <video ref={ref} className={className} style={style} autoPlay playsInline muted={muted} onDoubleClick={onDoubleClick} />;
 }
 
 // Converte um clique em coordenadas 0..1 da IMAGEM (o video fica com faixas pretas quando o formato nao bate).
@@ -80,7 +81,7 @@ function videoPoint(tile, clientX, clientY) {
   return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
 }
 
-function PingLayer({ tileRef, pings }) {
+function PingLayer({ tileRef, pings, view }) {
   const [box, setBox] = useState(null);
   useEffect(() => {
     if (!pings.length) return undefined;
@@ -94,7 +95,7 @@ function PingLayer({ tileRef, pings }) {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [pings, tileRef]);
+  }, [pings, tileRef, view]);
   if (!pings.length || !box) return null;
   return (
     <div className="rmPingLayer" style={box}>
@@ -580,7 +581,20 @@ function getPlaybackContext() {
   return playbackContext;
 }
 
-function useStreamGain(stream, enabled, gainValue) {
+// Volume automatico: um compressor nivela o som (explosao nao estoura, conversa baixa sobe). Custa quase nada.
+const AUTO_VOLUME_KEY = "vozlab.streamAutoVolume";
+function readAutoVolume(key) {
+  try { return JSON.parse(localStorage.getItem(AUTO_VOLUME_KEY) || "{}")[key] === true; } catch { return false; }
+}
+function saveAutoVolume(key, on) {
+  try {
+    const all = JSON.parse(localStorage.getItem(AUTO_VOLUME_KEY) || "{}");
+    if (on) all[key] = true; else delete all[key];
+    localStorage.setItem(AUTO_VOLUME_KEY, JSON.stringify(all));
+  } catch {}
+}
+
+function useStreamGain(stream, enabled, gainValue, autoLevel = false) {
   const gainRef = useRef(null);
   const audioCount = stream?.getAudioTracks?.().length || 0;
   useEffect(() => {
@@ -594,14 +608,28 @@ function useStreamGain(stream, enabled, gainValue) {
     }
     const gain = ctx.createGain();
     gain.gain.value = gainValue;
-    source.connect(gain).connect(ctx.destination);
+    const nodes = [source, gain];
+    if (autoLevel) {
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -30;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.005;
+      compressor.release.value = 0.3;
+      const makeup = ctx.createGain();
+      makeup.gain.value = 2.2; // devolve o volume que o compressor tirou
+      source.connect(compressor).connect(makeup).connect(gain).connect(ctx.destination);
+      nodes.push(compressor, makeup);
+    } else {
+      source.connect(gain).connect(ctx.destination);
+    }
     gainRef.current = gain;
     return () => {
-      try { source.disconnect(); gain.disconnect(); } catch {}
+      for (const node of nodes) { try { node.disconnect(); } catch {} }
       if (gainRef.current === gain) gainRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stream, enabled, audioCount]);
+  }, [stream, enabled, audioCount, autoLevel]);
   useEffect(() => {
     if (gainRef.current) gainRef.current.gain.setTargetAtTime(gainValue, gainRef.current.context.currentTime, 0.02);
   }, [gainValue]);
@@ -735,7 +763,7 @@ function saveHideOwnPreview(hidden) {
   try { localStorage.setItem(OWN_PREVIEW_KEY, hidden ? "1" : "0"); } catch {}
 }
 
-function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTogglePreview, onPing, quality, onVolume, onMute, onFullscreen, onPopout, onProfile, onClose }) {
+function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTogglePreview, onPing, quality, autoLevel, onAutoLevel, zoomed, onResetZoom, onVolume, onMute, onFullscreen, onPopout, onProfile, onClose }) {
   const ref = useRef(null);
   useEffect(() => {
     const close = (event) => { if (!ref.current?.contains(event.target)) onClose(); };
@@ -760,6 +788,12 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
           <div className="rmMenuMarks"><span>0%</span><span>100%</span><span>1000%</span></div>
         </div>
       )}
+      {!own && live?.audio && (
+        <button onClick={onAutoLevel} title="Nivela o som: barulho alto não estoura e o que é baixinho sobe.">
+          <Waveform size={15} /> Volume automático {autoLevel && <Check size={14} weight="bold" className="rmMenuCheck" />}
+        </button>
+      )}
+      {zoomed && <button onClick={onResetZoom}><MagnifyingGlassMinus size={15} /> Tirar o zoom</button>}
       {!own && live?.audio && <button onClick={onMute}>{muted ? <SpeakerSimpleHigh size={15} /> : <SpeakerSlash size={15} />} {muted ? "Ativar o som" : "Silenciar"}</button>}
       {onPing && <button onClick={onPing}><Crosshair size={15} /> Apontar aqui</button>}
       {!own && (
@@ -789,7 +823,79 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   const [idle, setIdle] = useState(false);
   const [previewHidden, setPreviewHidden] = useState(() => own && readHideOwnPreview());
   const [pingMode, setPingMode] = useState(false);
+  const [autoLevel, setAutoLevel] = useState(() => !own && readAutoVolume(member.clientId || member.id));
+  // Zoom: rodinha do mouse em cima da tela (na tela em destaque) e arrastar para mover.
+  const [view, setView] = useState({ z: 1, x: 0, y: 0 });
+  const dragRef = useRef(null);
+  const zoomed = view.z > 1.001;
   const detail = useDetailMode();
+  const clampView = (z, x, y) => {
+    const rect = tileRef.current?.getBoundingClientRect();
+    if (!rect || z <= 1.001) return { z: 1, x: 0, y: 0 };
+    return { z, x: Math.min(0, Math.max(rect.width * (1 - z), x)), y: Math.min(0, Math.max(rect.height * (1 - z), y)) };
+  };
+  const resetZoom = () => setView({ z: 1, x: 0, y: 0 });
+  useEffect(() => { resetZoom(); }, [stream?.stream]); // tela nova: sem zoom
+  useEffect(() => {
+    // A tela mudou de tamanho (abriu o chat, janela maior...): o zoom acompanha em vez de sair do lugar.
+    const tile = tileRef.current;
+    if (!tile || typeof ResizeObserver === "undefined") return undefined;
+    let last = tile.getBoundingClientRect();
+    const observer = new ResizeObserver(() => {
+      const now = tile.getBoundingClientRect();
+      if (!last.width || !last.height || (now.width === last.width && now.height === last.height)) return;
+      const sx = now.width / last.width;
+      const sy = now.height / last.height;
+      last = now;
+      setView((current) => (current.z > 1.001 ? clampView(current.z, current.x * sx, current.y * sy) : current));
+    });
+    observer.observe(tile);
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const tile = tileRef.current;
+    if (!tile) return undefined;
+    // passive: false para a rodinha nao rolar a pagina enquanto da zoom
+    const onWheel = (event) => {
+      if (!focused || !stream?.stream || (own && previewHidden)) return;
+      event.preventDefault();
+      const rect = tile.getBoundingClientRect();
+      const cx = event.clientX - rect.left;
+      const cy = event.clientY - rect.top;
+      setView((current) => {
+        const step = Math.min(2, Math.max(0.5, Math.exp(-event.deltaY * (event.deltaMode === 1 ? 0.05 : 0.0018)))); // rodinha: ~1,2x por clique; touchpad: suave
+        const z = Math.min(4, Math.max(1, current.z * step));
+        return clampView(z, cx - (cx - current.x) * (z / current.z), cy - (cy - current.y) * (z / current.z));
+      });
+    };
+    tile.addEventListener("wheel", onWheel, { passive: false });
+    return () => tile.removeEventListener("wheel", onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focused, stream?.stream, own, previewHidden]);
+  const startDrag = (event) => {
+    if (!zoomed || event.button !== 0 || event.altKey || pingMode) return;
+    const start = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y, moved: false };
+    dragRef.current = start;
+    const move = (e) => {
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) start.moved = true;
+      setView((current) => clampView(current.z, start.vx + dx, start.vy + dy));
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      setTimeout(() => { if (dragRef.current === start) dragRef.current = null; }, 0);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  const toggleAutoLevel = () => {
+    const next = !autoLevel;
+    setAutoLevel(next);
+    saveAutoVolume(member.clientId || member.id, next);
+  };
   useEffect(() => {
     if (!pingMode) return undefined;
     const key = (event) => { if (event.key === "Escape") setPingMode(false); };
@@ -813,7 +919,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   };
   useEffect(() => () => clearTimeout(idleTimer.current), []);
   const hasAudio = !own && Boolean(member.live?.audio);
-  useStreamGain(mediaStream, hasAudio, muted ? 0 : volume);
+  useStreamGain(mediaStream, hasAudio, muted ? 0 : volume, autoLevel);
   useEffect(() => () => { if (!own) closePopout(member); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fullscreen = () => {
@@ -838,6 +944,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     return Boolean(point);
   };
   const clickTile = (event) => {
+    if (dragRef.current?.moved) return; // foi um arraste do zoom, nao um clique
     if ((event.altKey || pingMode) && mediaStream && !hideVideo) {
       if (pingAt(event.clientX, event.clientY)) setPingMode(false);
       return;
@@ -847,14 +954,28 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   return (
     <div
       ref={tileRef}
-      className={`rmTile ${focused ? "focused" : ""} ${idle && !menu ? "idle" : ""} ${pingMode ? "pinging" : ""}`}
+      className={`rmTile ${focused ? "focused" : ""} ${idle && !menu ? "idle" : ""} ${pingMode ? "pinging" : ""} ${zoomed ? "zoomed" : ""}`}
       onClick={clickTile}
+      onMouseDown={startDrag}
       onMouseMove={wake}
       onMouseEnter={wake}
       onMouseLeave={() => { clearTimeout(idleTimer.current); setIdle(false); }}
       onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
     >
-      {mediaStream && !hideVideo && <VideoView stream={mediaStream} className="rmVideo" muted onDoubleClick={fullscreen} />}
+      {mediaStream && !hideVideo && (
+        <VideoView
+          stream={mediaStream}
+          className="rmVideo"
+          muted
+          onDoubleClick={fullscreen}
+          style={zoomed ? { transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, transformOrigin: "0 0" } : undefined}
+        />
+      )}
+      {zoomed && (
+        <button className="rmZoomPill" onClick={(e) => { e.stopPropagation(); resetZoom(); }} title="Tirar o zoom">
+          {view.z.toFixed(1).replace(".", ",")}× <X size={12} weight="bold" />
+        </button>
+      )}
       {hideVideo && (
         <div className="rmOwnHidden">
           <Avatar name={member.name} seed={member.clientId} profile={member.profile} size={focused ? 64 : 34} live />
@@ -862,7 +983,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
           <button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); togglePreview(); }} title="A prévia some só aqui: quem assiste continua vendo a sua tela."><Eye size={15} /> Mostrar a prévia</button>
         </div>
       )}
-      {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} />}
+      {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} view={view} />}
       {status === "connecting" && <div className="rmTileWait"><span className="ssSpinner" /> Abrindo a tela de {member.name}...</div>}
       {status === "reconnecting" && <div className="rmTileWait"><span className="ssSpinner" /> A conexão caiu. Reconectando com {member.name}...</div>}
       {status === "live" && stream?.unstable && <div className="rmTileUnstable"><WifiSlash size={14} /> Conexão instável...</div>}
@@ -912,6 +1033,10 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
           onTogglePreview={() => { setMenu(null); togglePreview(); }}
           onPing={mediaStream && !hideVideo && videoPoint(tileRef.current, menu.x, menu.y) ? () => { pingAt(menu.x, menu.y); setMenu(null); } : null}
           quality={stream?.quality}
+          autoLevel={autoLevel}
+          onAutoLevel={() => { toggleAutoLevel(); setMenu(null); }}
+          zoomed={zoomed}
+          onResetZoom={() => { resetZoom(); setMenu(null); }}
           onVolume={changeVolume}
           onMute={() => setMuted((value) => !value)}
           onFullscreen={() => { setMenu(null); fullscreen(); }}
@@ -1245,8 +1370,38 @@ function VoiceRecorder({ onCancel, onSend, setToast }) {
   );
 }
 
+// Destaca "@Nome" de quem esta na sala.
+function ChatText({ text, names }) {
+  const list = names.filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!list.length || !text.includes("@")) return <p>{text}</p>;
+  const escaped = list.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const parts = text.split(new RegExp(`(@(?:${escaped.join("|")}))`, "gi"));
+  return <p>{parts.map((part, index) => (index % 2 ? <span key={index} className="rmMention">{part}</span> : part))}</p>;
+}
+
 function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
   const [text, setText] = useState("");
+  const [replyTo, setReplyTo] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState("");
+  const inputRef = useRef(null);
+  const me = myClientId();
+  const meName = myName();
+  const memberNames = useMemo(() => share.members.map((member) => member.name), [share.members]);
+  // Autocompletar o @: mostra quem esta na sala enquanto voce digita "@na..."
+  const mentionQuery = (text.match(/(?:^|\s)@([^@\s]{0,24})$/) || [])[1];
+  const mentionOptions = mentionQuery == null ? [] : share.members
+    .filter((member) => member.id !== share.me && member.name.toLocaleLowerCase("pt-BR").startsWith(mentionQuery.toLocaleLowerCase("pt-BR")))
+    .slice(0, 5);
+  const pickMention = (member) => {
+    setText((current) => current.replace(/@([^@\s]{0,24})$/, `@${member.name} `));
+    inputRef.current?.focus();
+  };
+  const submit = () => {
+    if (!text.trim()) return;
+    sendChat(text, { replyTo });
+    setText("");
+    setReplyTo(null);
+  };
   const [menu, setMenu] = useState(false);
   const [soundPicker, setSoundPicker] = useState(false);
   const [lightbox, setLightbox] = useState(null);
@@ -1314,15 +1469,27 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
         {share.chat.map((message) => {
           if (message.system) return <div key={message.id} className="rmChatSystem">{message.text}</div>;
           const author = membersById.get(message.from);
-          const mine = message.from === share.me;
+          const mine = message.from === share.me || (message.clientId && message.clientId === me);
+          const mentioned = !mine && mentionsName(message.text, meName);
           return (
-            <div key={message.id} className={`rmChatMsg ${mine ? "mine" : ""}`}>
+            <div key={message.id} className={`rmChatMsg ${mine ? "mine" : ""} ${mentioned ? "mention" : ""}`} onMouseLeave={() => confirmDelete === message.id && setConfirmDelete("")}>
+              <span className="rmChatActions">
+                <button onClick={() => { setReplyTo(message); inputRef.current?.focus(); }} title="Responder" aria-label="Responder"><ArrowBendUpLeft size={14} /></button>
+                {mine && (
+                  confirmDelete === message.id
+                    ? <button className="danger wide" onClick={() => { deleteChat(message.id); setConfirmDelete(""); }}>Apagar?</button>
+                    : <button className="danger" onClick={() => setConfirmDelete(message.id)} title="Apagar a mensagem" aria-label="Apagar a mensagem"><Trash size={14} /></button>
+                )}
+              </span>
               <button className="rmChatAvatar" onClick={() => author && onOpenProfile(author)} disabled={!author} aria-label={`Perfil de ${message.name}`}>
                 <Avatar name={message.name} seed={author?.clientId || message.name} profile={author?.profile} size={28} />
               </button>
               <div className="rmChatContent">
                 <span className="rmChatMeta"><b>{message.name}</b> <time>{new Date(message.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time></span>
-                {message.text && <p>{message.text}</p>}
+                {message.replyTo && (
+                  <span className="rmChatQuote"><ArrowBendUpLeft size={11} /> <b>{message.replyTo.name}</b> {message.replyTo.text}</span>
+                )}
+                {message.text && <ChatText text={message.text} names={memberNames} />}
                 {message.attachment?.kind === "image" && <ImageAttachment attachment={message.attachment} onOpen={setLightbox} />}
                 {message.attachment?.kind === "sound" && <SoundAttachment attachment={message.attachment} mine={mine} setToast={setToast} call={call} />}
               </div>
@@ -1331,7 +1498,22 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
         })}
       </div>
       {dragging && <div className="rmDropHint"><ImageSquare size={30} /> Solte a imagem para mandar</div>}
-      <form className="rmChatInput" onSubmit={(e) => { e.preventDefault(); sendChat(text); setText(""); }}>
+      {replyTo && (
+        <div className="rmReplyBar">
+          <ArrowBendUpLeft size={13} /> <span>Respondendo <b>{replyTo.name}</b>{replyTo.text ? `: ${replyTo.text}` : ""}</span>
+          <button onClick={() => setReplyTo(null)} aria-label="Cancelar resposta"><X size={13} /></button>
+        </div>
+      )}
+      {mentionOptions.length > 0 && (
+        <div className="rmMentionList">
+          {mentionOptions.map((member) => (
+            <button key={member.id} type="button" onMouseDown={(e) => { e.preventDefault(); pickMention(member); }}>
+              <Avatar name={member.name} seed={member.clientId} profile={member.profile} size={20} /> {member.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <form className="rmChatInput" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="rmAttachWrap">
           <button type="button" className="ssIconBtn" onClick={() => setMenu((value) => !value)} aria-label="Anexar" title="Mandar imagem ou som" disabled={sending}>
             {sending ? <span className="ssSpinner tiny" /> : <PlusCircle size={19} weight="fill" />}
@@ -1361,7 +1543,18 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
           />
         ) : (
           <>
-            <input value={text} onChange={(e) => setText(e.target.value)} onPaste={onPaste} placeholder={`Conversar na ${share.room?.name || "sala"}`} maxLength={500} />
+            <input
+              ref={inputRef}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onPaste={onPaste}
+              onKeyDown={(e) => {
+                if ((e.key === "Tab" || e.key === "Enter") && mentionOptions.length) { e.preventDefault(); pickMention(mentionOptions[0]); }
+                else if (e.key === "Escape" && replyTo) setReplyTo(null);
+              }}
+              placeholder={replyTo ? `Responder ${replyTo.name}` : `Conversar na ${share.room?.name || "sala"}`}
+              maxLength={500}
+            />
             {text.trim() ? (
               <button type="submit" className="ssIconBtn" aria-label="Enviar"><PaperPlaneRight size={17} weight="fill" /></button>
             ) : (
@@ -1642,40 +1835,3 @@ export function ScreenSharePage({ setToast, sounds = [], call }) {
 }
 
 // Fica sempre montado: liga o atalho global e o menu da bandeja, mostra os avisos e, fora da aba, um atalho de volta.
-export function ScreenShareFloating({ page, setPage, setToast }) {
-  const share = useScreenShare();
-
-  useEffect(() => installScreenShareBridge(), []);
-  useEffect(() => {
-    if (share.error) {
-      setToast?.(share.error);
-      clearScreenShareError();
-    }
-  }, [share.error, setToast]);
-
-  if (share.phase === "lobby") return null;
-  // Painel fixo na barra lateral (igual ao "Voz conectada" do Discord): nao fica mais por cima dos botoes das
-  // outras abas.
-  const liveCount = share.members.filter((member) => member.live).length;
-  const joining = share.phase === "joining" || share.reconnecting;
-  const status = joining ? (share.reconnecting ? "Reconectando..." : "Entrando...") : share.share ? "Você está ao vivo" : "Conectado à sala";
-  const detail = `${share.members.length} ${share.members.length === 1 ? "pessoa" : "pessoas"}${liveCount ? ` · ${liveCount} ao vivo` : ""}`;
-  return (
-    <div className={`ssDock ${share.share ? "live" : ""} ${joining ? "joining" : ""}`}>
-      <button className="ssDockMain" onClick={() => setPage("tela")} title={`Abrir a ${share.room?.name || "sala"}`}>
-        <span className="ssDockStatus">{share.share ? <span className="ssDot" /> : <WifiHigh size={14} weight="bold" />} {status}</span>
-        <span className="ssDockRoom">{share.room?.name || "Sala"} <small>· {detail}</small></span>
-      </button>
-      <span className="ssDockBtns">
-        <button className="ssIconBtn" onClick={() => setPage("tela")} title={share.unread ? `${share.unread} mensagens novas` : "Abrir o chat da sala"} aria-label="Abrir o chat da sala">
-          <ChatsCircle size={16} />
-          {share.unread > 0 && <span className="ssDockBadge">{share.unread > 9 ? "9+" : share.unread}</span>}
-        </button>
-        {share.share && (
-          <button className="ssIconBtn danger" onClick={() => stopShare()} title="Parar de compartilhar" aria-label="Parar de compartilhar"><StopCircle size={16} /></button>
-        )}
-        <button className="ssIconBtn" onClick={() => leaveRoom()} title="Sair da sala" aria-label="Sair da sala"><SignOut size={16} /></button>
-      </span>
-    </div>
-  );
-}

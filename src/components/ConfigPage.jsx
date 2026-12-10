@@ -479,6 +479,20 @@ export function ConfigPage({
           <>
             <Section icon={MusicNotes} title="Reprodução" desc="Como os sons do soundboard tocam.">
               <SwitchRow
+                label="Nivelar volume"
+                desc="Deixa os sons com volume parecido na hora de tocar, sem mudar o volume que você escolheu. Desligado, o recurso some."
+                checked={settings.soundLevelingEnabled !== false}
+                onChange={(v) => save({ soundLevelingEnabled: v })}
+              />
+              {settings.soundLevelingEnabled !== false && (
+                <SwitchRow
+                  label="Nivelar todos os sons"
+                  desc="Soundboard e Explorar Sons. É o mesmo botão Nivelado das páginas; cada som pode ter a própria escolha."
+                  checked={Boolean(settings.evenSoundVolume)}
+                  onChange={(v) => save({ evenSoundVolume: v })}
+                />
+              )}
+              <SwitchRow
                 label="Tocar vários sons ao mesmo tempo"
                 desc="Se desligado, um som novo substitui o que estava tocando."
                 checked={settings.allowMultipleSounds}
@@ -616,6 +630,7 @@ export function ConfigPage({
             </Section>
 
             <Section icon={MusicNotes} title="Sons com atalho" desc="Para dar um atalho a um som, abra o Soundboard, clique no som e grave a tecla no painel ao lado.">
+              {hotkey("Parar todos os sons", "shortcutStopSounds")}
               {(state.sounds || []).filter((s) => s.shortcut).map((sound) => (
                 <Row key={sound.id} label={sound.name} desc={sound.category || "Soundboard"}>
                   <kbd className="cfg-kbd">{sound.shortcut}</kbd>

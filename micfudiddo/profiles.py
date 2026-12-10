@@ -144,6 +144,72 @@ def match_profile_for_process(profiles: list[dict], exe_name: str) -> dict | Non
     return None
 
 
+# Programas que nunca fazem sentido na lista "escolher jogo" (o proprio VozLab e pecas do Windows).
+IGNORED_PROCESSES = {
+    "vozlab.exe", "micfudiddobackend.exe", "applicationframehost.exe", "textinputhost.exe", "shellexperiencehost.exe",
+    "searchhost.exe", "startmenuexperiencehost.exe", "systemsettings.exe", "lockapp.exe",
+}
+
+
+def visible_window_processes(limit: int = 40) -> list[dict]:
+    """Programas com janela aberta agora: [{"process": "valorant.exe", "title": "VALORANT"}], sem repetir."""
+    if os.name != "nt":
+        return []
+    found: dict[str, str] = {}
+    try:
+        user32 = ctypes.windll.user32
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.GetWindow.restype = wintypes.HWND
+        user32.GetWindowLongW.restype = ctypes.c_long
+
+        def visit(hwnd, _lparam):
+            try:
+                if not user32.IsWindowVisible(hwnd) or user32.GetWindow(hwnd, 4):  # GW_OWNER: janelas filhas
+                    return True
+                if user32.GetWindowLongW(hwnd, -20) & 0x80:  # WS_EX_TOOLWINDOW
+                    return True
+                length = user32.GetWindowTextLengthW(hwnd)
+                if length <= 0:
+                    return True
+                buffer = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buffer, length + 1)
+                exe = _process_name_for_window(hwnd)
+                if exe and exe not in IGNORED_PROCESSES and exe not in found:
+                    found[exe] = buffer.value.strip()[:80]
+            except Exception:
+                pass
+            return len(found) < limit
+
+        user32.EnumWindows(WNDENUMPROC(visit), 0)
+    except Exception:
+        return []
+    return [{"process": exe, "title": title} for exe, title in sorted(found.items(), key=lambda item: item[1].lower() or item[0])]
+
+
+def _process_name_for_window(hwnd) -> str:
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value:
+            return ""
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        handle = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ""
+        try:
+            size = wintypes.DWORD(1024)
+            buffer = ctypes.create_unicode_buffer(size.value)
+            if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                return ""
+            return normalize_process_name(buffer.value)
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return ""
+
+
 def foreground_process_name() -> str:
     """Nome do programa da janela em primeiro plano (ex.: 'discord.exe'), ou '' se nao der para saber."""
     if os.name != "nt":

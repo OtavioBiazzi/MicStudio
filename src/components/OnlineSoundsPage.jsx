@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { LevelToggle } from "./LevelToggle";
 import {
   MagnifyingGlass, FadersHorizontal, YoutubeLogo, Lightning, ChartBar,
   Sparkle, Pause, Play, Check, Plus, MusicNotes, X, SpeakerHigh, Broadcast
@@ -253,6 +254,7 @@ export function OnlineSoundsPage({ state, call, setToast, soundboardFavorites, t
           <h1>Explorar sons</h1>
           <p>Biblioteca online: ouça uma prévia e adicione ao seu soundboard.</p>
         </div>
+        <LevelToggle state={state} call={call} setToast={setToast} />
         <button className="btn btn-ghost exYoutube" onClick={() => { setShowYoutubeModal(true); setShowFilters(false); }}>
           <YoutubeLogo size={16} weight="fill" /> Baixar do YouTube ou TikTok
         </button>

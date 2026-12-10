@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useRef, useState, useCallback, lazy, Suspense } from "react";
 import { AudioAssistant } from "./components/AudioAssistant.jsx";
 import { GuideModal } from "./components/GuideModal.jsx";
-import { ProfilesPage } from "./components/ProfilesPage.jsx";
 import { accentVariables } from "./accentTheme.js";
 import { freshEvents, newestSeq, patchSoundsWithPlays } from "./playEvents.js";
 import { createRoot } from "react-dom/client";
@@ -42,11 +41,14 @@ import { StartupScreen } from "./components/StartupScreen";
 // Page Components
 import { VozesPage } from "./components/VozesPage";
 import { SoundboardPage } from "./components/SoundboardPage";
-import { OnlineSoundsPage } from "./components/OnlineSoundsPage";
 import { FavoritosPage } from "./components/FavoritosPage";
-import { ScreenSharePage, ScreenShareFloating } from "./components/ScreenSharePage";
+import { ScreenShareFloating } from "./components/ScreenShareDock";
+// Paginas usadas de vez em quando: so carregam quando abertas (o app abre mais leve).
+const ScreenSharePage = lazy(() => import("./components/ScreenSharePage").then((m) => ({ default: m.ScreenSharePage })));
+const OnlineSoundsPage = lazy(() => import("./components/OnlineSoundsPage").then((m) => ({ default: m.OnlineSoundsPage })));
+const ProfilesPage = lazy(() => import("./components/ProfilesPage.jsx").then((m) => ({ default: m.ProfilesPage })));
+const VoiceLabPage = lazy(() => import("./components/VoiceLabPage").then((m) => ({ default: m.VoiceLabPage })));
 import { setLocalProfile } from "./screenShare";
-import { VoiceLabPage } from "./components/VoiceLabPage";
 import { ConfigPage, colorPalettes } from "./components/ConfigPage";
 
 // Modals
@@ -1070,6 +1072,8 @@ function App() {
       } else if (action === "toggle_bypass") {
         toggleBypass();
         setToast(bypassActive ? "🎧 Bypass Desativado" : "🎧 Bypass Ativado");
+      } else if (action === "stop_sounds") {
+        call("/api/sounds/stop").then(() => setToast("⏹️ Sons parados")).catch((e) => setToast(e.message));
       } else if (action === "toggle_soundboard") {
         updateControls({ soundboardMonitor: !state?.controls?.soundboardMonitor });
         setToast(state?.controls?.soundboardMonitor ? "🔊 Som da Soundboard Mutado" : "🔊 Som da Soundboard Ativado");
@@ -1246,6 +1250,7 @@ function App() {
               transition={{ duration: 0.18 }}
               className={`page page-${page}`}
             >
+              <Suspense fallback={null}>
               {page === "vozes" && (
                 <ErrorBoundary>
                   <VozesPage
@@ -1386,6 +1391,7 @@ function App() {
                   />
                 </ErrorBoundary>
               )}
+              </Suspense>
             </motion.div>
           </AnimatePresence>
         </main>

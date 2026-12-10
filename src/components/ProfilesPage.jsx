@@ -130,7 +130,7 @@ function RenameModal({ profile, onSave, onClose }) {
   const [emoji, setEmoji] = useState(profile.emoji || EMOJIS[0]);
   return (
     <div className="modalOverlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modalContent pfModal">
+      <div className="modalContent pfRenameModal">
         <h3>Nome e ícone</h3>
         <div className="pfEmojis">
           {EMOJIS.map((item) => <button key={item} className={emoji === item ? "on" : ""} onClick={() => setEmoji(item)}>{item}</button>)}

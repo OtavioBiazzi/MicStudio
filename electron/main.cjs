@@ -3,6 +3,7 @@ const path = require("path");
 const { spawn } = require("child_process");
 const { backendFailure, waitUntilReady } = require("./backend-status.cjs");
 const { createIntroOpener, createSessionGate } = require("./onboarding.cjs");
+const updaterLib = require("./updater.cjs");
 const { runHotkeyNatively, createRepeatGuard } = require("./hotkey-native.cjs");
 const hotkeyRepeatGuard = createRepeatGuard();
 const screenShare = require("./screenshare.cjs");
@@ -676,7 +677,7 @@ function createWindow({ show = true, wake = false } = {}) {
     setTimeout(() => { rendererRecoveryAttempts = 0; }, 30000);
     if (!isDev) {
       openIntroVideo ||= createIntroOpener(
-        path.join(app.getPath("userData"), `intro-video-${app.getVersion()}.json`),
+        path.join(app.getPath("userData"), "intro-video.json"),
         (url) => shell.openExternal(url)
       );
       openIntroVideo().catch((error) => console.error("Falha ao abrir apresentacao:", error));
@@ -947,53 +948,20 @@ const UPDATE_RELEASES_URL = "https://github.com/OtavioBiazzi/MicStudio/releases/
 
 ipcMain.handle("app:update-app", async (_event, downloadUrl) => {
   const fs = require("fs");
-  const https = require("https");
   const { spawn } = require("child_process");
 
   const url = String(downloadUrl || "");
-  if (!/^https:\/\/(github\.com|objects\.githubusercontent\.com|github-releases\.githubusercontent\.com)\//.test(url)) {
-    throw new Error("Link de atualização inválido.");
+  if (!updaterLib.isAllowedUrl(url)) throw new Error("Link de atualização inválido.");
+  // Se a versao nova ja foi baixada em segundo plano, so reinicia e instala.
+  if (silentUpdater?.isReady()) {
+    relaunchAfterUpdate = true;
+    await quitAppFully();
+    return true;
   }
   const installerPath = path.join(app.getPath("temp"), `VozLab-Setup-${Date.now()}.exe`);
-
-  const downloadTo = (target, link, redirects = 0) => new Promise((resolve, reject) => {
-    if (redirects > 6) {
-      reject(new Error("Redirecionamentos demais no download."));
-      return;
-    }
-    const request = https.get(link, { headers: { "User-Agent": "VozLab-Updater" } }, (response) => {
-      if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location) {
-        response.resume();
-        resolve(downloadTo(target, response.headers.location, redirects + 1));
-        return;
-      }
-      if (response.statusCode !== 200) {
-        response.resume();
-        reject(new Error(`O GitHub respondeu ${response.statusCode} no download.`));
-        return;
-      }
-      const expected = Number(response.headers["content-length"]) || 0;
-      let received = 0;
-      const file = fs.createWriteStream(target);
-      response.on("data", (chunk) => { received += chunk.length; });
-      response.on("error", (error) => { file.destroy(); reject(error); });
-      file.on("error", (error) => { response.destroy(); reject(new Error(`Não consegui salvar o instalador: ${error.message}`)); });
-      file.on("finish", () => {
-        file.close(() => {
-          if (expected && received !== expected) reject(new Error("O download veio incompleto. Tente de novo."));
-          else if (received < 1024 * 1024) reject(new Error("O instalador baixado está vazio ou corrompido."));
-          else resolve(target);
-        });
-      });
-      response.pipe(file);
-    });
-    // Se ficar 60 s sem chegar nada, desiste (internet caiu).
-    request.setTimeout(60_000, () => request.destroy(new Error("O download travou (sem resposta por 60 s).")));
-    request.on("error", reject);
-  });
-
   try {
-    await downloadTo(installerPath, url);
+    const result = await updaterLib.downloadFile(url, installerPath);
+    if (result.size < 1024 * 1024) throw new Error("O instalador baixado está vazio ou corrompido.");
   } catch (error) {
     fs.unlink(installerPath, () => {});
     throw new Error(`${error.message} Se continuar, use "Baixar pelo navegador".`);
@@ -1019,6 +987,47 @@ ipcMain.handle("app:update-app", async (_event, downloadUrl) => {
 });
 
 ipcMain.handle("app:open-releases", () => shell.openExternal(UPDATE_RELEASES_URL));
+
+// ---------- atualizacao silenciosa ----------
+// Nao vale no modo dev nem na versao portatil (ela nao tem instalador para atualizar).
+const silentUpdatesSupported = !isDev && !process.env.PORTABLE_EXECUTABLE_DIR;
+let silentUpdater = null;
+let relaunchAfterUpdate = false;
+
+function getSilentUpdater() {
+  if (!silentUpdatesSupported) return null;
+  silentUpdater ||= updaterLib.createUpdater({
+    dir: path.join(app.getPath("userData"), "updates"),
+    currentVersion: app.getVersion(),
+    onChange: (status) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("app:update-state", status);
+    }
+  });
+  return silentUpdater;
+}
+
+ipcMain.handle("app:update-state", () => {
+  const updater = getSilentUpdater();
+  return updater ? updater.status() : { phase: "unsupported" };
+});
+
+ipcMain.handle("app:update-prepare", async (_event, options = {}) => {
+  const updater = getSilentUpdater();
+  if (!updater) return { phase: "unsupported" };
+  try {
+    return await updater.prepare({ version: options.version, url: options.url, checksumUrl: options.checksumUrl });
+  } catch (error) {
+    return { ...updater.status(), phase: updater.isReady() ? "ready" : "error", error: error.message || String(error) };
+  }
+});
+
+ipcMain.handle("app:update-install-now", async () => {
+  const updater = getSilentUpdater();
+  if (!updater?.isReady()) return false;
+  relaunchAfterUpdate = true;
+  await quitAppFully();
+  return true;
+});
 
 function cleanOldVersion() {
   const fs = require("fs");
@@ -1128,6 +1137,8 @@ function cleanOldVersion() {
 
 app.whenReady().then(async () => {
   cleanOldVersion();
+  // Atualizacao baixada numa sessao anterior continua pronta para instalar ao fechar; a ja instalada e apagada.
+  getSilentUpdater()?.restore().catch(() => {});
   // O backend leva mais tempo que a janela: dispara primeiro e deixa a interface carregar enquanto ele sobe.
   const backendStarting = startBackend();
   createWindow();
@@ -1571,6 +1582,10 @@ app.on("window-all-closed", (event) => {
 });
 
 app.on("will-quit", () => {
+  // Versao nova baixada: instala agora, em silencio. No desligamento do Windows nao (nao da tempo).
+  if (silentUpdater?.isReady() && !sessionEndRestoreStarted) {
+    silentUpdater.launchInstaller({ relaunch: relaunchAfterUpdate });
+  }
   stopAudioTap();
   closeScreenRoom();
   stopScreenDiscovery();

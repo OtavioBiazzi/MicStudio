@@ -65,7 +65,7 @@
 
   ${If} $0 == ""
     ; VB-CABLE not found - ask user
-    MessageBox MB_YESNO|MB_ICONQUESTION "O driver VB-CABLE (cabo de audio virtual) nao foi encontrado no seu sistema.$\r$\n$\r$\nEle e necessario para que o MicFudiddo Studio funcione corretamente no Discord e outros apps.$\r$\n$\r$\nDeseja baixar e instalar o VB-CABLE agora?" IDYES downloadVBCable IDNO skipVBCable
+    MessageBox MB_YESNO|MB_ICONQUESTION "O driver VB-CABLE (cabo de audio virtual) nao foi encontrado no seu sistema.$\r$\n$\r$\nEle e necessario para que o MicFudiddo Studio funcione corretamente no Discord e outros apps.$\r$\n$\r$\nDeseja baixar e instalar o VB-CABLE agora?" /SD IDNO IDYES downloadVBCable IDNO skipVBCable
 
     downloadVBCable:
       ; Download VB-CABLE installer
@@ -81,7 +81,7 @@
       Pop $1
       
       ${If} $0 != "0"
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Nao foi possivel baixar o VB-CABLE automaticamente.$\r$\n$\r$\nVoce pode baixa-lo manualmente em: https://vb-audio.com/Cable/$\r$\n$\r$\nO MicFudiddo Studio sera instalado mesmo assim."
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Nao foi possivel baixar o VB-CABLE automaticamente.$\r$\n$\r$\nVoce pode baixa-lo manualmente em: https://vb-audio.com/Cable/$\r$\n$\r$\nO MicFudiddo Studio sera instalado mesmo assim." /SD IDOK
         Goto skipVBCable
       ${EndIf}
       
@@ -91,7 +91,7 @@
       Pop $0
       
       ${If} $0 != "0"
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Nao foi possivel extrair o instalador do VB-CABLE.$\r$\n$\r$\nVoce pode baixa-lo manualmente em: https://vb-audio.com/Cable/"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Nao foi possivel extrair o instalador do VB-CABLE.$\r$\n$\r$\nVoce pode baixa-lo manualmente em: https://vb-audio.com/Cable/" /SD IDOK
         Goto skipVBCable
       ${EndIf}
       
@@ -104,16 +104,16 @@
       
       ${If} $0 == "0"
         DetailPrint "VB-CABLE instalado com sucesso!"
-        MessageBox MB_OK|MB_ICONINFORMATION "VB-CABLE instalado com sucesso!$\r$\n$\r$\nLembre-se de configurar no Discord:$\r$\n- Dispositivo de Entrada: CABLE Output (VB-Audio Virtual Cable)"
+        MessageBox MB_OK|MB_ICONINFORMATION "VB-CABLE instalado com sucesso!$\r$\n$\r$\nLembre-se de configurar no Discord:$\r$\n- Dispositivo de Entrada: CABLE Output (VB-Audio Virtual Cable)" /SD IDOK
       ${Else}
-        MessageBox MB_OK|MB_ICONEXCLAMATION "A instalacao do VB-CABLE pode nao ter sido concluida.$\r$\n$\r$\nVoce pode instala-lo manualmente depois: https://vb-audio.com/Cable/"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "A instalacao do VB-CABLE pode nao ter sido concluida.$\r$\n$\r$\nVoce pode instala-lo manualmente depois: https://vb-audio.com/Cable/" /SD IDOK
       ${EndIf}
       
       Goto doneVBCable
 
     skipVBCable:
       DetailPrint "Instalacao do VB-CABLE ignorada pelo usuario."
-      MessageBox MB_OK|MB_ICONINFORMATION "Voce pode instalar o VB-CABLE depois acessando:$\r$\nhttps://vb-audio.com/Cable/$\r$\n$\r$\nSem ele, o voice changer nao funcionara no Discord."
+      MessageBox MB_OK|MB_ICONINFORMATION "Voce pode instalar o VB-CABLE depois acessando:$\r$\nhttps://vb-audio.com/Cable/$\r$\n$\r$\nSem ele, o voice changer nao funcionara no Discord." /SD IDOK
 
     doneVBCable:
   ${Else}

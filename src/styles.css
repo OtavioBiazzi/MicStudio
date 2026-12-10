@@ -30,7 +30,7 @@
   --border: rgba(255, 255, 255, .06);
   --border-hover: rgba(139, 92, 246, .25);
   --border-active: rgba(139, 92, 246, .5);
-  --sidebar-width: 220px;
+  --sidebar-width: 248px;
   --bottom-bar-height: 72px;
   --side-panel-width: 320px;
   --radius-xs: 6px;
@@ -115,7 +115,7 @@ html,body,#root {
 .appTitlebar {
   display:flex;
   align-items:center;
-  justify-content:flex-end;
+  justify-content:space-between;
   height:36px;
   padding:0 6px;
   background:var(--bg-sidebar);
@@ -266,7 +266,7 @@ html,body,#root {
 }
 
 .sidebar-bottom {
-  padding:12px;
+  padding:8px;
   border-top:1px solid var(--border)
 }
 
@@ -374,7 +374,7 @@ html,body,#root {
 }
 
 .page {
-  padding:24px 28px 132px;
+  padding:24px 28px 40px;
   min-height:100%
 }
 
@@ -2583,7 +2583,7 @@ html,body,#root {
   }
 
   .page {
-    padding:16px 16px 132px
+    padding:16px 16px 40px
   }
 
   .voiceGrid {

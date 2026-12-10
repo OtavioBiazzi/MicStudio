@@ -33,9 +33,9 @@ const TTS_CHARACTER_LIMIT = 10000;
 
 // Layout Components
 import { Sidebar } from "./components/Sidebar";
-import { WindowControls } from "./components/WindowControls";
+import { TitleBar } from "./components/TitleBar";
 import { AudioPlayer } from "./components/AudioPlayer";
-import { FloatingDock } from "./components/FloatingDock";
+import { UserPanel, VoiceNotice } from "./components/UserPanel";
 import { StartupScreen } from "./components/StartupScreen";
 
 // Page Components
@@ -93,11 +93,53 @@ function adjustColor(hex, percent) {
 
 function App() {
   const [state, setState] = useState(null);
-  const [page, setPage] = useState(() => {
+  const [page, setPageRaw] = useState(() => {
     const saved = localStorage.getItem("micfudiddo.page") || "vozes";
     const validPages = ["vozes", "soundboard", "online_library", "favoritos", "tela", "voicelab", "perfis", "config"];
     return validPages.includes(saved) ? saved : "vozes";
   });
+  // Voltar/avancar entre as paginas (setas do topo e botoes laterais do mouse), como no Discord.
+  const pageHistory = useRef({ back: [], forward: [] });
+  const [, setHistoryTick] = useState(0);
+  const setPage = useCallback((next) => {
+    setPageRaw((current) => {
+      const target = typeof next === "function" ? next(current) : next;
+      if (!target || target === current) return current;
+      pageHistory.current.back = [...pageHistory.current.back, current].slice(-30);
+      pageHistory.current.forward = [];
+      setHistoryTick((tick) => tick + 1);
+      return target;
+    });
+  }, []);
+  const goBack = useCallback(() => {
+    setPageRaw((current) => {
+      const back = pageHistory.current.back;
+      if (!back.length) return current;
+      const target = back[back.length - 1];
+      pageHistory.current.back = back.slice(0, -1);
+      pageHistory.current.forward = [current, ...pageHistory.current.forward].slice(0, 30);
+      setHistoryTick((tick) => tick + 1);
+      return target;
+    });
+  }, []);
+  const goForward = useCallback(() => {
+    setPageRaw((current) => {
+      const [target, ...rest] = pageHistory.current.forward;
+      if (!target) return current;
+      pageHistory.current.forward = rest;
+      pageHistory.current.back = [...pageHistory.current.back, current].slice(-30);
+      setHistoryTick((tick) => tick + 1);
+      return target;
+    });
+  }, []);
+  useEffect(() => {
+    const onMouse = (event) => {
+      if (event.button === 3) { event.preventDefault(); goBack(); }
+      if (event.button === 4) { event.preventDefault(); goForward(); }
+    };
+    window.addEventListener("mouseup", onMouse);
+    return () => window.removeEventListener("mouseup", onMouse);
+  }, [goBack, goForward]);
   const [selectedSound, setSelectedSound] = useState(null);
   const [pinnedSoundId, setPinnedSoundId] = useState(null);
   const [selectedVoice, setSelectedVoice] = useState(null);
@@ -196,9 +238,6 @@ function App() {
   const [profileImagePosition, setProfileImagePosition] = useState(() => {
     return localStorage.getItem("micfudiddo.profileImagePosition") || "50";
   });
-  const [dockMinimized, setDockMinimized] = useState(() => {
-    return localStorage.getItem("micfudiddo.dockMinimized") === "true";
-  });
   
   // Opções de personalização visual
   const [prefFontSize, setPrefFontSize] = useState(() => localStorage.getItem("micfudiddo.prefFontSize") || "normal");
@@ -233,6 +272,7 @@ function App() {
 
   const [appVersion, setAppVersion] = useState(`v${packageMetadata.version}`);
   const [updateAvailable, setUpdateAvailable] = useState(null);
+  const [pendingUpdate, setPendingUpdate] = useState(null); // versao nova encontrada: o botao do topo fica verde
   const [showReleasesModal, setShowReleasesModal] = useState(false);
 
   useEffect(() => {
@@ -314,15 +354,20 @@ function App() {
             const result = await window.micfudiddo.prepareUpdate({ version: latestVersion, url: asset.browser_download_url, checksumUrl: yml?.browser_download_url || "" });
             if (result?.phase === "ready" || result?.phase === "downloading") {
               setUpdateAvailable(null);
+              setPendingUpdate(null);
               return;
             }
           }
-          setUpdateAvailable({ version: latestVersion, changelog: latestRelease.body, downloadUrl: asset.browser_download_url });
+          const info = { version: latestVersion, changelog: latestRelease.body, downloadUrl: asset.browser_download_url };
+          setPendingUpdate(info);
+          // Sozinho, so o botao do topo fica verde; pelo botao "Procurar atualizacao" abre a janela na hora.
+          if (manual) setUpdateAvailable(info);
           if (manual) setUpdateStatus(`Versão ${latestVersion} disponível.`);
           return;
         }
       }
       setUpdateAvailable(null);
+      setPendingUpdate(null);
       if (manual) setUpdateStatus("Você já está na versão mais recente.");
     } catch (err) {
       console.error("Erro ao verificar atualizações:", err);
@@ -475,7 +520,6 @@ function App() {
   useEffect(() => { localStorage.setItem("micfudiddo.profileBio", profileBio); }, [profileBio]);
   useEffect(() => { localStorage.setItem("micfudiddo.profileReadme", profileReadme); }, [profileReadme]);
   useEffect(() => { localStorage.setItem("micfudiddo.profileImagePosition", profileImagePosition); }, [profileImagePosition]);
-  useEffect(() => { localStorage.setItem("micfudiddo.dockMinimized", String(dockMinimized)); }, [dockMinimized]);
   useEffect(() => { localStorage.setItem("micfudiddo.customCategories", JSON.stringify(customCategories)); }, [customCategories]);
   useEffect(() => { localStorage.setItem("micfudiddo.customVoiceCategories", JSON.stringify(customVoiceCategories)); }, [customVoiceCategories]);
   useEffect(() => { localStorage.setItem("micfudiddo.soundboardFavorites", JSON.stringify(soundboardFavorites)); }, [soundboardFavorites]);
@@ -1153,9 +1197,22 @@ function App() {
   return (
     <div className="appFrame">
       {/* Titlebar */}
-      <header className="appTitlebar">
-        <WindowControls onCloseRequest={handleCloseRequest} />
-      </header>
+      <TitleBar
+        page={page}
+        canBack={pageHistory.current.back.length > 0}
+        canForward={pageHistory.current.forward.length > 0}
+        onBack={goBack}
+        onForward={goForward}
+        silentUpdate={silentUpdate}
+        pendingUpdate={pendingUpdate}
+        onInstallUpdate={() => window.micfudiddo?.installUpdateNow?.()}
+        onOpenUpdate={() => setUpdateAvailable(pendingUpdate)}
+        onOpenGuide={() => setGuideTab("first")}
+        onOpenAssistant={() => setAudioAssistantOpen(true)}
+        onOpenReleases={() => setShowReleasesModal(true)}
+        appVersion={appVersion}
+        onCloseRequest={handleCloseRequest}
+      />
 
       {/* Body */}
       <div className="appBody">
@@ -1163,24 +1220,34 @@ function App() {
           <Sidebar
             page={page}
             setPage={setPage}
-            state={state}
-            profileName={profileName}
-            profileSub={profileSub}
-            profileImage={profileImage}
-            profileImagePosition={profileImagePosition}
-            profileColor={profileColor}
-            profileAvatarCrop={profileAvatarCrop}
-            onOpenProfile={() => setUserProfileOpen(true)}
-            onManageAccount={() => setEditProfileOpen(true)}
-            appVersion={appVersion}
-            onVersionClick={() => setShowReleasesModal(true)}
-            silentUpdate={silentUpdate}
             roomDock={<ScreenShareFloating page={page} setPage={setPage} setToast={setToast} />}
-            onInstallUpdate={() => window.micfudiddo?.installUpdateNow?.()}
+            userPanel={(
+              <UserPanel
+                state={state}
+                call={call}
+                updateControls={updateControls}
+                toggleMute={toggleMute}
+                toggleBypass={toggleBypass}
+                bypassActive={bypassActive}
+                processingActive={processingActive}
+                activePreset={activePreset}
+                setPage={setPage}
+                setToast={setToast}
+                openAudioAssistant={() => setAudioAssistantOpen(true)}
+                profileName={profileName}
+                profileSub={profileSub}
+                profileImage={profileImage}
+                profileImagePosition={profileImagePosition}
+                profileAvatarCrop={profileAvatarCrop}
+                profileColor={profileColor}
+                onOpenProfile={() => setUserProfileOpen(true)}
+              />
+            )}
           />
         </ErrorBoundary>
 
         <main className="mainContent">
+          <VoiceNotice state={state} processingActive={processingActive} call={call} setToast={setToast} openAudioAssistant={() => setAudioAssistantOpen(true)} />
           <ErrorBoundary>
             <AudioPlayer
               state={state}
@@ -1396,29 +1463,6 @@ function App() {
           </AnimatePresence>
         </main>
       </div>
-
-      {/* Floating Dock */}
-      <ErrorBoundary>
-        <FloatingDock
-          state={state}
-          call={call}
-          updateControls={updateControls}
-          toggleMute={toggleMute}
-          activePreset={activePreset}
-          processingActive={processingActive}
-          lastPlayedSound={lastPlayedSound}
-          toggleBypass={toggleBypass}
-          bypassActive={bypassActive}
-          setPage={setPage}
-          soundboardFavorites={soundboardFavorites}
-          dockMinimized={dockMinimized}
-          setDockMinimized={setDockMinimized}
-          setSelectedSound={setSelectedSound}
-          forcedPresetId={forcedPresetId}
-          setToast={setToast}
-          openAudioAssistant={() => setAudioAssistantOpen(true)}
-        />
-      </ErrorBoundary>
 
       {/* Modals */}
       <AnimatePresence>

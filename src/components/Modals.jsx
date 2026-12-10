@@ -1644,6 +1644,20 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 const LOCAL_CHANGELOGS = {
+  "v2.12.0": `### Versão 2.12.0
+
+**Visual novo, no estilo do Discord**
+- **Cartão da voz** no canto inferior esquerdo (como o "Voz conectada" do Discord): mostra na hora o que os outros estão ouvindo.
+  - 🟢 **Voz ligada** com o nome da voz · 🟡 **Voz normal** (efeito pausado) · ⚪ **Voz desligada** · 🔴 **Voz caiu**.
+  - Botões: **ligar/desligar** a voz, **voz normal** com um clique e **ajustes** (volume da voz, pitch, trocar de voz, Voice Lab).
+- **Painel do usuário** embaixo: sua foto **acende em verde quando você fala**, igual ao Discord.
+  - **Microfone:** clique muta. A setinha ▾ abre o ganho do microfone.
+  - **Fone:** clique liga e desliga o retorno da sua voz. A setinha ▾ abre os volumes e o "Parar todos os sons".
+  - **Engrenagem:** Configurações.
+- **Barra do topo nova:** voltar e avançar entre as páginas (os botões laterais do mouse também funcionam), o nome da página no meio, ajuda e o **botão de atualizar**, que fica **verde** quando tem versão nova. Um clique e o app atualiza.
+- A barra flutuante de baixo saiu: as páginas ficaram com a altura toda e nada mais fica por cima delas.
+- O aviso de "voz desligada" virou uma faixa no topo. A versão do app fica em Ajuda (?).
+`,
   "v2.11.1": `### Versão 2.11.1
 
 **Voz por jogo: volta sozinha ao sair**

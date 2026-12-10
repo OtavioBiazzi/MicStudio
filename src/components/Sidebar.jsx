@@ -8,12 +8,10 @@ import {
   Flask,
   GearSix,
   UserSwitch,
-  Waveform,
   Screencast
 } from "@phosphor-icons/react";
-import { profileGradient } from "./ProfileCard";
 
-const sections = [
+export const sections = [
   {
     label: "Estúdio",
     pages: [
@@ -37,22 +35,13 @@ const sections = [
   }
 ];
 
+export const NAV_PAGES = sections.flatMap((section) => section.pages);
+
 export function Sidebar({
   page,
   setPage,
-  state,
-  profileName,
-  profileSub,
-  profileColor,
-  profileAvatarCrop,
-  profileImage,
-  profileImagePosition,
-  onOpenProfile,
-  appVersion,
-  onVersionClick,
-  silentUpdate,
-  onInstallUpdate,
-  roomDock = null
+  roomDock = null,
+  userPanel = null
 }) {
   return (
     <aside className="sidebar">
@@ -105,53 +94,7 @@ export function Sidebar({
 
       <div className="sidebar-bottom">
         {roomDock}
-        <div className="sidebar-profile" onClick={onOpenProfile} style={{ cursor: "pointer" }}>
-          <div className="profile-avatar" style={{ overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: profileGradient(profileColor) }}>
-            {profileImage ? (
-              <img src={profileImage} alt="" style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover", objectPosition: `center ${profileImagePosition}%`, ...(profileAvatarCrop ? { transform: `translate(${profileAvatarCrop.x * 100}%, ${profileAvatarCrop.y * 100}%) rotate(${profileAvatarCrop.rotation || 0}deg) scale(${profileAvatarCrop.zoom || 1})`, borderRadius: 0 } : {}) }} />
-            ) : (
-              <Waveform size={18} weight="fill" color="#fff" />
-            )}
-            <span className="status-dot" />
-          </div>
-          <div className="profile-info">
-            <strong>{profileName}</strong>
-            <small>{profileSub || "Ver meu perfil"}</small>
-          </div>
-        </div>
-        {silentUpdate?.phase === "ready" && (
-          <div className="sbUpdate" title="Ela também instala sozinha quando você fechar o VozLab.">
-            <b>Versão v{silentUpdate.version} pronta</b>
-            <button className="btn btn-primary" onClick={onInstallUpdate}>Reiniciar e atualizar</button>
-          </div>
-        )}
-        {silentUpdate?.phase === "downloading" && (
-          <div className="sbUpdate muted">
-            <small>Baixando v{silentUpdate.version}... {Math.round((silentUpdate.progress || 0) * 100)}%</small>
-            <span className="sbUpdateBar"><i style={{ width: `${Math.round((silentUpdate.progress || 0) * 100)}%` }} /></span>
-          </div>
-        )}
-        <div
-          onClick={onVersionClick}
-          onMouseEnter={(e) => e.currentTarget.style.color = "var(--purple)"}
-          onMouseLeave={(e) => e.currentTarget.style.color = "var(--text-muted)"}
-          style={{ 
-            padding: "8px 4px 0 4px", 
-            fontSize: "9.5px", 
-            color: "var(--text-muted)", 
-            textAlign: "center", 
-            borderTop: "1px solid rgba(255,255,255,0.06)", 
-            marginTop: "12px", 
-            width: "100%", 
-            opacity: 0.8,
-            cursor: "pointer",
-            fontWeight: "700",
-            transition: "color 0.2s"
-          }}
-          title="Ver histórico de atualizações"
-        >
-          {appVersion || "v0.5.0"}
-        </div>
+        {userPanel}
       </div>
     </aside>
   );

@@ -671,7 +671,6 @@ export function ConfigPage({
               <SelectRow label="Tamanho do texto" value={prefFontSize} onChange={setPrefFontSize} options={[["small", "Pequeno"], ["normal", "Normal"], ["large", "Grande"]]} />
               <SelectRow label="Brilho neon" desc="A luz suave em volta dos destaques." value={prefGlow} onChange={setPrefGlow} options={[["none", "Desligado"], ["soft", "Suave"], ["medium", "Médio"], ["high", "Forte"]]} />
               <SelectRow label="Cantos" value={prefRadius} onChange={setPrefRadius} options={[["sharp", "Retos"], ["rounded", "Arredondados"], ["soft", "Bem arredondados"]]} />
-              <SliderRow label="Opacidade da barra flutuante" value={prefDockOpacity * 100} min={50} max={100} suffix="%" onChange={(v) => setPrefDockOpacity(v / 100)} />
               <SwitchRow label="Efeito de vidro" desc="Desfoque translúcido em painéis e janelas. Desligue para ganhar fluidez em PCs mais fracos." checked={prefGlass} onChange={setPrefGlass} />
               <SwitchRow label="Modo gamer" desc="Tira brilhos e animações pesadas para o app gastar menos do PC enquanto você joga." checked={prefGamerMode} onChange={setPrefGamerMode} />
               <SwitchRow label="Modo detalhado" desc="Mostra números técnicos (resolução, FPS, ping, pacotes perdidos) nas salas." checked={detailMode} onChange={setDetailMode} />

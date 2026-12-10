@@ -1644,55 +1644,6 @@ input[type=range] { touch-action: none; }
 .tbMenu button:hover { background: rgba(var(--accent-rgb), .18); }
 .tbMenu small { padding: 6px 10px 2px; margin-top: 4px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); }
 
-/* ===================== Painel do usuario (estilo Discord) ===================== */
-.userPanel { position: relative; width: 100%; display: flex; flex-direction: column; gap: 0; padding: 0; overflow: visible; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); }
-.upUser { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 3px 2px 3px 3px; border: none; border-radius: 8px; background: none; color: var(--text); cursor: pointer; text-align: left; }
-.upUser:hover { background: rgba(255, 255, 255, .06); }
-.upAvatar { position: relative; flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; overflow: visible; }
-.upAvatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.upAvatar > img { clip-path: circle(50%); }
-.upStatus { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--bg-card); background: #80848e; }
-.upStatus.on { background: #23a55a; }
-.upStatus.muted { background: #f23f43; }
-.upText { min-width: 0; display: flex; flex-direction: column; }
-.upText b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.upText small { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.upBtns { display: flex; align-items: center; gap: 0; flex: none; }
-.upSplit { display: flex; border-radius: 8px; }
-.upSplit:hover, .upSplit.open { background: rgba(255, 255, 255, .06); }
-.upSplit button, .upGear { position: relative; height: 32px; display: grid; place-items: center; border: none; border-radius: 8px; background: none; color: var(--text-secondary); cursor: pointer; }
-.upSplit button { width: 26px; }
-.upSplit button.caret { width: 12px; margin-left: -3px; color: var(--text-muted); }
-.upSplit button:hover, .upGear:hover { color: var(--text); }
-.upSplit button.danger { color: #f23f43; }
-.upSlash { position: absolute; width: 22px; height: 2px; background: #f23f43; transform: rotate(-45deg); border-radius: 2px; box-shadow: 0 0 0 1.5px var(--bg-card); }
-.upGear { width: 28px; }
-.upGear:hover { background: rgba(255, 255, 255, .06); }
-.upGear:hover svg { transform: rotate(45deg); }
-.upGear svg { transition: transform .25s ease; }
-.upMenu { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 120; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 14px 34px rgba(0, 0, 0, .55); }
-.upSwitch { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer; }
-.upSwitch input { display: none; }
-.upSwitch i { position: relative; flex: none; width: 34px; height: 20px; border-radius: 999px; background: #4e5058; transition: background .15s; }
-.upSwitch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
-.upSwitch input:checked + i { background: #23a55a; }
-.upSwitch input:checked + i::after { transform: translateX(14px); }
-.upSlider { display: flex; flex-direction: column; gap: 5px; }
-.upSlider span { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--text-secondary); }
-.upSlider em { margin-left: auto; font-style: normal; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.upSlider input { width: 100%; accent-color: var(--purple); }
-.upSep { height: 1px; background: var(--border); }
-.upLinks { display: flex; flex-direction: column; gap: 2px; }
-.upLinks button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: none; border-radius: 7px; background: none; color: var(--text-secondary); font: 600 12px var(--font); text-align: left; cursor: pointer; }
-.upLinks button:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
-@media (max-width: 900px) {
-  .userPanel { flex-direction: column; padding: 6px 2px; }
-  .upText { display: none; }
-  .upBtns { flex-direction: column; }
-  .upSplit button.caret { display: none; }
-  .upMenu { position: fixed; left: 68px; right: auto; bottom: 10px; width: 260px; } /* fixo: a barra lateral estreita cortaria */
-}
-
 /* ===================== Faixa de aviso no topo do conteudo ===================== */
 .noticeBar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 7px 14px; background: #5865f2; color: #fff; font-size: 12.5px; font-weight: 600; }
 .noticeBar.danger { background: #da373c; }
@@ -1700,37 +1651,118 @@ input[type=range] { touch-action: none; }
 .noticeBar button:hover { background: rgba(255, 255, 255, .15); }
 .noticeBar button.ghost { border-color: transparent; text-decoration: underline; }
 .noticeBar button.close { text-decoration: none; padding: 0 6px; }
-.upRow { display: flex; align-items: center; gap: 2px; padding: 4px; }
-/* Cartao da voz (como o "Voz conectada" do Discord) */
-.upVoice { display: flex; align-items: center; gap: 2px; padding: 5px 4px; border-bottom: 1px solid var(--border); }
-.upVoiceInfo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 2px; border: none; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; }
-.upVoiceInfo:hover { background: rgba(255, 255, 255, .05); }
-.upVoiceArt { flex: none; width: 30px; height: 30px; border-radius: 9px; overflow: hidden; display: grid; place-items: center; color: #b5bac1; font-size: 16px; box-shadow: 0 0 0 2px transparent; transition: box-shadow .2s; }
-.upVoiceArt img { width: 100%; height: 100%; object-fit: cover; }
-.upVoice.on .upVoiceArt { box-shadow: 0 0 0 2px #23a55a; }
-.upVoice.normal .upVoiceArt { box-shadow: 0 0 0 2px #f0b232; }
-.upVoice.trouble .upVoiceArt { box-shadow: 0 0 0 2px #f23f43; }
-.upVoiceText { min-width: 0; display: flex; flex-direction: column; }
-.upVoiceText b { font-size: 11.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #949ba4; }
-.upVoice.on .upVoiceText b { color: #23a55a; }
-.upVoice.normal .upVoiceText b { color: #f0b232; }
-.upVoice.trouble .upVoiceText b { color: #f23f43; }
+
+/* ===================== Painel da voz + usuario (canto inferior esquerdo) ===================== */
+.userPanel { position: relative; width: 100%; display: flex; flex-direction: column; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); }
+.upVoice { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--border); }
+.upVoiceInfo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 0; border: none; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.upVoiceInfo:hover b { text-decoration: underline; }
+.upVoiceArt { flex: none; width: 28px; height: 28px; border-radius: 8px; object-fit: cover; }
+.upVoiceText { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.upVoiceText b { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .upVoiceText small { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.upVoiceBtns { display: flex; gap: 0; flex: none; }
-.upVoiceBtns button { width: 27px; height: 28px; display: grid; place-items: center; border: none; border-radius: 7px; background: none; color: var(--text-secondary); cursor: pointer; transition: background .15s, color .15s; }
-.upVoiceBtns button:hover:not(:disabled), .upVoiceBtns button.on { background: rgba(255, 255, 255, .07); color: var(--text); }
-.upVoiceBtns button:disabled { opacity: .35; cursor: default; }
-.upVoiceBtns button.amber { color: #f0b232; }
-.upPower { color: #949ba4 !important; }
-.upPower.on { color: #23a55a !important; }
-.upPower:hover { background: rgba(255, 255, 255, .07); }
-.upVoice.trouble .upPower { color: #f23f43 !important; }
-/* foto acende quando voce fala (igual ao Discord) */
-.upAvatar::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 2px #23a55a; opacity: 0; transition: opacity .12s; pointer-events: none; }
-.upAvatar.speaking::before { opacity: 1; }
+.upVoice.on .upVoiceText small { color: var(--accent-lighter, var(--purple)); font-weight: 600; }
+.upVoice.off .upVoiceText b { color: var(--text-secondary); }
+.upVoice.trouble .upVoiceText b { color: var(--danger); }
+.upToggle { position: relative; flex: none; cursor: pointer; }
+.upToggle input { position: absolute; opacity: 0; pointer-events: none; }
+.upToggle i { display: block; width: 34px; height: 20px; border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border); transition: background .15s, border-color .15s; }
+.upToggle i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-muted); transition: transform .15s, background .15s; }
+.upToggle input:checked + i { background: var(--purple); border-color: var(--purple); }
+.upToggle input:checked + i::after { transform: translateX(14px); background: #fff; }
+.upToggle input:focus-visible + i { outline: 2px solid var(--purple); outline-offset: 2px; }
+.upAdjust { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: none; border-radius: 7px; background: none; color: var(--text-muted); cursor: pointer; }
+.upAdjust:hover, .upAdjust.on { background: rgba(255, 255, 255, .06); color: var(--text); }
+.upRow { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 8px; }
+.upUser { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 2px; border: none; border-radius: 8px; background: none; color: var(--text); cursor: pointer; text-align: left; }
+.upUser:hover { background: rgba(255, 255, 255, .05); }
+.upAvatar { position: relative; flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; }
+.upAvatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; clip-path: circle(50%); }
+.upStatus { position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid var(--bg-card); background: var(--text-muted); }
+.upStatus.on { background: var(--purple); }
+.upStatus.muted { background: var(--danger); }
+.upText { min-width: 0; display: flex; flex-direction: column; }
+.upText b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upText small { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upBtns { display: flex; align-items: center; gap: 2px; flex: none; }
+.upBtns button { position: relative; width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 7px; background: none; color: var(--text-secondary); cursor: pointer; }
+.upBtns button:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+.upBtns button.danger { color: var(--danger); }
+.upSlash { position: absolute; width: 20px; height: 2px; background: var(--danger); transform: rotate(-45deg); border-radius: 2px; box-shadow: 0 0 0 1.5px var(--bg-card); }
+/* painel unico de ajustes */
+.upMenu { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 120; display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 14px 34px rgba(0, 0, 0, .55); max-height: calc(100vh - 140px); overflow-y: auto; }
+.upMenuHead { display: flex; align-items: center; justify-content: space-between; }
+.upMenuHead b { font-size: 13px; }
+.upMenuHead button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: none; border-radius: 6px; background: none; color: var(--text-muted); font: 600 11px var(--font); cursor: pointer; }
+.upMenuHead button:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+.upMenu section { display: flex; flex-direction: column; gap: 9px; padding-top: 10px; border-top: 1px solid var(--border); }
+.upMenu h4 { margin: 0; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.upSwitch { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer; }
+.upSwitch input { position: absolute; opacity: 0; pointer-events: none; }
+.upSwitch i { position: relative; flex: none; width: 30px; height: 18px; border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border); transition: background .15s; }
+.upSwitch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-muted); transition: transform .15s, background .15s; }
+.upSwitch input:checked + i { background: var(--purple); border-color: var(--purple); }
+.upSwitch input:checked + i::after { transform: translateX(12px); background: #fff; }
+.upSlider { display: flex; flex-direction: column; gap: 5px; }
+.upSlider span { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+.upSlider em { margin-left: auto; font-style: normal; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.upSlider input { width: 100%; accent-color: var(--purple); }
+.upSlider.disabled { opacity: .45; }
+.upLinks { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--border); }
+.upLinks button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: none; border-radius: 7px; background: none; color: var(--text-secondary); font: 600 12px var(--font); text-align: left; cursor: pointer; }
+.upLinks button:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
 @media (max-width: 900px) {
-  .upVoice { flex-direction: column; padding: 6px 2px; }
-  .upVoiceText { display: none; }
-  .upVoiceBtns { flex-direction: column; }
-  .upRow { flex-direction: column; padding: 6px 2px; }
+  .upVoice, .upRow { flex-direction: column; padding: 6px 2px; }
+  .upVoiceText, .upText { display: none; }
+  .upBtns { flex-direction: column; }
+  .upMenu { position: fixed; left: 68px; right: auto; bottom: 10px; width: 270px; } /* fixo: a barra lateral estreita cortaria */
 }
+
+/* ===================== Central de ajuda (Novidades / Problemas de audio / Como usar) ===================== */
+.helpOverlay { display: grid; place-items: center; }
+.helpCenter { position: relative; display: grid; grid-template-columns: 220px minmax(0, 1fr); width: min(940px, calc(100vw - 48px)); height: min(640px, calc(100vh - 80px)); border-radius: 14px; overflow: hidden; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(0, 0, 0, .6); animation: helpIn .16s ease-out; }
+@keyframes helpIn { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
+.helpNav { display: flex; flex-direction: column; gap: 2px; padding: 20px 10px 14px; background: var(--bg-sidebar); border-right: 1px solid var(--border); }
+.helpNavTitle { padding: 0 10px 8px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.helpNav button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: none; border-radius: 8px; background: none; color: var(--text-secondary); font: 600 13.5px var(--font); text-align: left; cursor: pointer; }
+.helpNav button:hover { background: rgba(255, 255, 255, .05); color: var(--text); }
+.helpNav button.on { background: var(--purple-soft); color: var(--text); }
+.helpNav button.on svg { color: var(--purple); }
+.helpVersion { margin-top: auto; padding: 0 10px; font-size: 11px; color: var(--text-muted); }
+.helpBody { position: relative; min-width: 0; overflow-y: auto; padding: 26px 30px 30px; }
+.helpClose { position: absolute; top: 16px; right: 16px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border); background: none; color: var(--text-muted); cursor: pointer; }
+.helpClose:hover { color: var(--text); border-color: var(--text-muted); }
+.helpHead { margin-bottom: 18px; padding-right: 40px; }
+.helpHead h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--text); }
+.helpHead p { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); }
+.helpUpdate { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 12px 14px; border-radius: 10px; background: var(--purple-soft); border: 1px solid var(--border-active, var(--border)); }
+.helpUpdate span { display: flex; flex-direction: column; gap: 2px; }
+.helpUpdate b { font-size: 13.5px; color: var(--text); }
+.helpUpdate small { font-size: 12px; color: var(--text-secondary); }
+.helpUpdate .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.helpNews { display: flex; flex-direction: column; gap: 8px; }
+.helpRelease { border-radius: 10px; border: 1px solid var(--border); background: var(--bg-input); overflow: hidden; }
+.helpReleaseHead { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: none; background: none; color: var(--text); font: 700 13.5px var(--font); text-align: left; cursor: pointer; }
+.helpReleaseHead:hover { background: rgba(255, 255, 255, .03); }
+.helpTag { padding: 2px 8px; border-radius: 999px; background: var(--purple-soft); color: var(--accent-lighter, var(--purple)); font-size: 11px; font-weight: 700; }
+.helpCaret { margin-left: auto; color: var(--text-muted); transition: transform .15s; }
+.helpRelease.open .helpCaret { transform: rotate(180deg); }
+.helpReleaseBody { padding: 0 16px 14px; font-size: 13px; color: var(--text-secondary); line-height: 1.55; }
+.helpMore { align-self: center; margin-top: 6px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: none; color: var(--text-secondary); font: 600 12.5px var(--font); cursor: pointer; }
+.helpMore:hover { color: var(--text); }
+.helpChips { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+.helpChips button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: none; color: var(--text-secondary); font: 600 12.5px var(--font); cursor: pointer; }
+.helpChips button.on { background: var(--purple-soft); border-color: var(--purple); color: var(--text); }
+.helpSteps { display: flex; flex-direction: column; gap: 8px; }
+.helpStep { display: flex; gap: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-input); }
+.helpStep b { font-size: 13.5px; color: var(--text); }
+.helpStep p { margin: 3px 0 0; font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
+.helpNum { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--purple); color: var(--on-accent, #fff); font-size: 12px; font-weight: 800; }
+.helpLink { display: inline-block; margin-top: 8px; padding: 5px 12px; font-size: 12px; text-decoration: none; }
+.helpAudio { display: flex; flex-direction: column; }
+@media (max-width: 760px) {
+  .helpCenter { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .helpNav { flex-direction: row; flex-wrap: wrap; padding: 10px; }
+  .helpNavTitle, .helpVersion { display: none; }
+}
+.readme-rendered li.mdSub { margin-left: 18px; list-style-type: circle; }

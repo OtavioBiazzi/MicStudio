@@ -219,6 +219,8 @@ export function renderMarkdown(text) {
   html = html.replace(/__(.*?)__/g, "<strong>$1</strong>");
   html = html.replace(/_(.*?)_/g, "<em>$1</em>");
   html = html.replace(/`(.*?)`/g, "<code>$1</code>");
+  // subitens ("  - texto") viram itens recuados
+  html = html.replace(/^ {2,}[-*] (.*?)$/gm, '<li class="mdSub">$1</li>');
   html = html.replace(/^\- (.*?)$/gm, "<li>$1</li>");
   html = html.replace(/^\* (.*?)$/gm, "<li>$1</li>");
   
@@ -227,7 +229,7 @@ export function renderMarkdown(text) {
   let result = [];
   
   for (let line of lines) {
-    if (line.startsWith("<li>")) {
+    if (line.startsWith("<li")) {
       if (!insideList) {
         result.push("<ul>");
         insideList = true;

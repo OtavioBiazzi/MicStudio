@@ -4,7 +4,8 @@ import { getAPI } from "../apiClient";
 
 const ICON = { ok: "✅", warn: "⚠️", error: "❌" };
 
-export function AudioAssistant({ state, call, updateControls, setPage, setToast, onClose, openGuide, appVersion }) {
+// Conteudo do "Problemas de audio" (mora dentro da Central de ajuda).
+export function AudioAssistantPanel({ state, call, updateControls, setPage, setToast, onClose, openGuide, appVersion }) {
   const [busy, setBusy] = useState("");
   const [level, setLevel] = useState(0);
   const voiceOn = Boolean(state?.running) && !state?.monitorOnly;
@@ -63,7 +64,7 @@ export function AudioAssistant({ state, call, updateControls, setPage, setToast,
         break;
       case "go-settings":
         setPage?.("config");
-        onClose();
+        onClose?.();
         break;
       default:
         break;
@@ -99,11 +100,7 @@ export function AudioAssistant({ state, call, updateControls, setPage, setToast,
   };
 
   return (
-    <div className="modalOverlay" onClick={onClose}>
-      <div className="modalContent" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, padding: 24 }}>
-        <div className="modalHeader" style={{ borderBottom: "none", marginBottom: 6, padding: 0 }}>
-          <h3 className="modalTitle" style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Problemas de áudio?</h3>
-        </div>
+    <div className="helpAudio">
         <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "0 0 14px" }}>
           {summary.ok
             ? "Está tudo certo por aqui. Se ainda assim ninguém te ouve, confira se o Discord (ou o jogo) está usando o \"CABLE Output\" como microfone."
@@ -162,8 +159,7 @@ export function AudioAssistant({ state, call, updateControls, setPage, setToast,
 
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 16 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <button className="btn btn-ghost" onClick={onClose}>Fechar</button>
-            <button className="btn btn-ghost" onClick={() => { onClose(); openGuide?.("programs"); }}>Usar no Discord/jogos</button>
+            <button className="btn btn-ghost" onClick={() => openGuide?.("programs")}>Usar no Discord/jogos</button>
             <button className="btn btn-ghost" onClick={copyReport}>Copiar relatório</button>
           </div>
           {!summary.ok && (
@@ -172,7 +168,6 @@ export function AudioAssistant({ state, call, updateControls, setPage, setToast,
             </button>
           )}
         </div>
-      </div>
     </div>
   );
 }

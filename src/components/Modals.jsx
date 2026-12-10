@@ -1644,6 +1644,15 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.13.1": `### Versão 2.13.1
+
+**Tela não escorrega mais**
+- Às vezes a tela inteira (barra lateral e página) escorregava para a esquerda e para cima, cortando o título. Agora o corpo do app fica travado no lugar e não rola para os lados de jeito nenhum.
+
+**Ajustes**
+- Na tela de abertura, os botões de minimizar, maximizar e fechar voltaram para a direita.
+- A tela de Perfis vazia usa um ícone do próprio app.
+`,
   "v2.13.0": `### Versão 2.13.0
 
 **Perfis refeitos**

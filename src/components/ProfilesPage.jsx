@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus, Check, DotsThreeVertical, Trash, PencilSimple, ArrowsClockwise, Export, UploadSimple, Keyboard,
-  GameController, X, Crosshair
+  GameController, X, Crosshair, UserSwitch
 } from "@phosphor-icons/react";
 import { voicePresets } from "../voicePresets";
 import { ContextMenu } from "./ContextMenu";
@@ -269,7 +269,7 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
 
       {!profiles.length && !creating && (
         <div className="pfEmpty">
-          <span>🎛️</span>
+          <UserSwitch size={34} weight="duotone" />
           <h3>Nenhum perfil ainda</h3>
           <p>Deixe a voz do jeito que quer (na aba Vozes ou no Voice Lab) e clique em <b>Salvar a voz atual</b>.</p>
         </div>

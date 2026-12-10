@@ -1644,6 +1644,12 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.12.2": `### Versão 2.12.2
+
+**Atualização aparece sempre**
+- O app perguntava ao GitHub se tinha versão nova pelo jeito que tem limite de 60 consultas por hora por internet. Quando estourava, o GitHub recusava e o app achava que não tinha atualização.
+- Agora ele confere pelo mesmo arquivo que o instalador usa, que não tem esse limite. A versão nova aparece (e baixa sozinha) mesmo com o GitHub limitando.
+`,
   "v2.12.1": `### Versão 2.12.1
 
 **Painel da voz mais simples**

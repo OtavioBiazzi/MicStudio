@@ -313,22 +313,36 @@ function App() {
       if (!currentVersion) return;
       if (!manual && !periodic && window.micfudiddo?.claimUpdateCheck && !await window.micfudiddo.claimUpdateCheck()) return;
       if (manual) setUpdateStatus("Procurando atualizações...");
-      const controller = new AbortController();
-      signal?.addEventListener?.("abort", () => controller.abort());
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      let res;
-      try {
-        res = await fetch(
-          `https://api.github.com/repos/OtavioBiazzi/MicStudio/releases/latest?ts=${Date.now()}`,
-          { cache: "no-store", headers: { Accept: "application/vnd.github+json" }, signal: controller.signal }
-        );
-      } finally {
-        clearTimeout(timeout);
+      // 1) Pelo latest.yml (processo principal): nao tem o limite de 60 consultas por hora da API do GitHub.
+      // 2) Se o app for antigo/sem esse caminho, cai na API como antes.
+      let latest = null;
+      if (window.micfudiddo?.checkLatestUpdate) {
+        const result = await window.micfudiddo.checkLatestUpdate().catch(() => null);
+        if (result?.version && result?.url) latest = { version: result.version, url: result.url, checksumUrl: result.checksumUrl || "", body: "" };
       }
-      if (!res.ok) throw new Error(`GitHub ${res.status}`);
-      const latestRelease = await res.json();
-      if (!latestRelease?.tag_name) throw new Error("sem versão");
-      const latestVersion = latestRelease.tag_name;
+      if (!latest) {
+        const controller = new AbortController();
+        signal?.addEventListener?.("abort", () => controller.abort());
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        let res;
+        try {
+          res = await fetch(
+            `https://api.github.com/repos/OtavioBiazzi/MicStudio/releases/latest?ts=${Date.now()}`,
+            { cache: "no-store", headers: { Accept: "application/vnd.github+json" }, signal: controller.signal }
+          );
+        } finally {
+          clearTimeout(timeout);
+        }
+        if (!res.ok) throw new Error(`GitHub ${res.status}`);
+        const release = await res.json();
+        if (!release?.tag_name) throw new Error("sem versão");
+        const assets = release.assets || [];
+        const asset = assets.find(a => a.name.includes("Setup") && a.name.endsWith(".exe")) || assets.find(a => a.name.endsWith(".exe"));
+        const yml = assets.find((a) => a.name === "latest.yml");
+        if (asset) latest = { version: release.tag_name, url: asset.browser_download_url, checksumUrl: yml?.browser_download_url || "", body: release.body || "" };
+        else latest = { version: release.tag_name, url: "", checksumUrl: "", body: release.body || "" };
+      }
+      const latestVersion = latest.version;
       const isNewer = (curr, lat) => {
         const clean = (v) => v.replace(/^v/, "").split(".").map(Number);
         const cParts = clean(curr);
@@ -342,22 +356,26 @@ function App() {
         return false;
       };
       if (isNewer(currentVersion, latestVersion)) {
-        const assets = latestRelease.assets || [];
-        const asset = assets.find(a => a.name.includes("Setup") && a.name.endsWith(".exe")) ||
-                      assets.find(a => a.name.endsWith(".exe"));
-        if (asset) {
+        if (latest.url) {
           // Sem perguntar nada: baixa em segundo plano e instala ao fechar. Se nao der (versao portatil, erro no
           // download), cai no aviso de sempre.
           if (!manual && autoInstallRef.current && window.micfudiddo?.prepareUpdate) {
-            const yml = assets.find((a) => a.name === "latest.yml");
-            const result = await window.micfudiddo.prepareUpdate({ version: latestVersion, url: asset.browser_download_url, checksumUrl: yml?.browser_download_url || "" });
+            const result = await window.micfudiddo.prepareUpdate({ version: latestVersion, url: latest.url, checksumUrl: latest.checksumUrl });
             if (result?.phase === "ready" || result?.phase === "downloading") {
               setUpdateAvailable(null);
               setPendingUpdate(null);
               return;
             }
           }
-          const info = { version: latestVersion, changelog: latestRelease.body, downloadUrl: asset.browser_download_url };
+          // Notas da versao: so quando vai mostrar a janela (uma consulta a API; se falhar, abre sem as notas).
+          let changelog = latest.body;
+          if (!changelog && manual) {
+            try {
+              const notes = await fetch(`https://api.github.com/repos/OtavioBiazzi/MicStudio/releases/tags/${latestVersion}`, { headers: { Accept: "application/vnd.github+json" } });
+              if (notes.ok) changelog = (await notes.json())?.body || "";
+            } catch { /* sem notas */ }
+          }
+          const info = { version: latestVersion, changelog, downloadUrl: latest.url };
           setPendingUpdate(info);
           // Sozinho, so o botao do topo fica verde; pelo botao "Procurar atualizacao" abre a janela na hora.
           if (manual) setUpdateAvailable(info);

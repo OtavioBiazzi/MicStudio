@@ -115,3 +115,22 @@ test("instalador que falha 3 vezes e descartado (nao fica tentando para sempre)"
   await last.restore();
   assert.equal(last.isReady(), false);
 });
+
+test("acha a ultima versao pelo latest.yml (sem o limite de 60 consultas da API do GitHub)", async () => {
+  const { latestFromYml, checkLatestRelease, LATEST_YML_URL } = require("../electron/updater.cjs");
+  const info = latestFromYml(YML);
+  assert.deepEqual(info, {
+    version: "v2.10.0",
+    url: "https://github.com/OtavioBiazzi/MicStudio/releases/download/v2.10.0/VozLab-Setup-2.10.0.exe",
+    checksumUrl: "https://github.com/OtavioBiazzi/MicStudio/releases/download/v2.10.0/latest.yml",
+    size: BODY.length
+  });
+  assert.equal(isAllowedUrl(info.url), true);
+  // arquivo estranho nao vira link de download
+  assert.equal(latestFromYml("version: 2.10.0\npath: ../../evil.bat\n"), null);
+  assert.equal(latestFromYml("lixo"), null);
+  let asked = "";
+  const result = await checkLatestRelease({ getText: async (url) => { asked = url; return YML; } });
+  assert.equal(result.version, "v2.10.0");
+  assert.ok(asked.startsWith(LATEST_YML_URL));
+});

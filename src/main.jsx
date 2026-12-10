@@ -247,13 +247,30 @@ function App() {
     setAutoUpdateCheckState(value);
     try { localStorage.setItem("vozlab.autoUpdateCheck", value ? "on" : "off"); } catch {}
   };
+  // Atualizar sozinho: baixa em segundo plano e instala quando o app fecha (ligado por padrao).
+  const [autoInstallUpdates, setAutoInstallUpdatesState] = useState(() => {
+    try { return localStorage.getItem("vozlab.autoInstallUpdates") !== "off"; } catch { return true; }
+  });
+  const autoInstallRef = useRef(autoInstallUpdates);
+  autoInstallRef.current = autoInstallUpdates;
+  const setAutoInstallUpdates = (value) => {
+    setAutoInstallUpdatesState(value);
+    try { localStorage.setItem("vozlab.autoInstallUpdates", value ? "on" : "off"); } catch {}
+  };
+  const [silentUpdate, setSilentUpdate] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    window.micfudiddo?.getUpdateState?.().then((status) => { if (alive && status) setSilentUpdate(status); }).catch(() => {});
+    const stop = window.micfudiddo?.onUpdateState?.((status) => setSilentUpdate(status));
+    return () => { alive = false; stop?.(); };
+  }, []);
 
   // Procura atualizacao so quando o app abre (se o usuario nao desligou) ou quando ele clica no botao. Nunca em loop.
-  const checkForUpdates = async ({ manual = false, signal } = {}) => {
+  const checkForUpdates = async ({ manual = false, periodic = false, signal } = {}) => {
     try {
       const currentVersion = await window.micfudiddo?.getVersion?.();
       if (!currentVersion) return;
-      if (!manual && window.micfudiddo?.claimUpdateCheck && !await window.micfudiddo.claimUpdateCheck()) return;
+      if (!manual && !periodic && window.micfudiddo?.claimUpdateCheck && !await window.micfudiddo.claimUpdateCheck()) return;
       if (manual) setUpdateStatus("Procurando atualizações...");
       const controller = new AbortController();
       signal?.addEventListener?.("abort", () => controller.abort());
@@ -288,6 +305,16 @@ function App() {
         const asset = assets.find(a => a.name.includes("Setup") && a.name.endsWith(".exe")) ||
                       assets.find(a => a.name.endsWith(".exe"));
         if (asset) {
+          // Sem perguntar nada: baixa em segundo plano e instala ao fechar. Se nao der (versao portatil, erro no
+          // download), cai no aviso de sempre.
+          if (!manual && autoInstallRef.current && window.micfudiddo?.prepareUpdate) {
+            const yml = assets.find((a) => a.name === "latest.yml");
+            const result = await window.micfudiddo.prepareUpdate({ version: latestVersion, url: asset.browser_download_url, checksumUrl: yml?.browser_download_url || "" });
+            if (result?.phase === "ready" || result?.phase === "downloading") {
+              setUpdateAvailable(null);
+              return;
+            }
+          }
           setUpdateAvailable({ version: latestVersion, changelog: latestRelease.body, downloadUrl: asset.browser_download_url });
           if (manual) setUpdateStatus(`Versão ${latestVersion} disponível.`);
           return;
@@ -305,7 +332,9 @@ function App() {
     if (!autoUpdateCheck) return undefined;
     const controller = new AbortController();
     const timer = setTimeout(() => checkForUpdates({ signal: controller.signal }), 4000);
-    return () => { controller.abort(); clearTimeout(timer); };
+    // Com o app aberto o dia todo, olha de novo a cada 4 horas (uma consulta pequena ao GitHub).
+    const every = setInterval(() => checkForUpdates({ periodic: true, signal: controller.signal }), 4 * 60 * 60 * 1000);
+    return () => { controller.abort(); clearTimeout(timer); clearInterval(every); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1141,6 +1170,8 @@ function App() {
             onManageAccount={() => setEditProfileOpen(true)}
             appVersion={appVersion}
             onVersionClick={() => setShowReleasesModal(true)}
+            silentUpdate={silentUpdate}
+            onInstallUpdate={() => window.micfudiddo?.installUpdateNow?.()}
           />
         </ErrorBoundary>
 
@@ -1328,6 +1359,8 @@ function App() {
                     updateStatus={updateStatus}
                     autoUpdateCheck={autoUpdateCheck}
                     setAutoUpdateCheck={setAutoUpdateCheck}
+                    autoInstallUpdates={autoInstallUpdates}
+                    setAutoInstallUpdates={setAutoInstallUpdates}
                     onCheckUpdates={() => checkForUpdates({ manual: true })}
                     selectedRecordDevices={selectedRecordDevices}
                     setSelectedRecordDevices={setSelectedRecordDevices}

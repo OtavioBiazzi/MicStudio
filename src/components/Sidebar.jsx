@@ -49,7 +49,9 @@ export function Sidebar({
   profileImagePosition,
   onOpenProfile,
   appVersion,
-  onVersionClick
+  onVersionClick,
+  silentUpdate,
+  onInstallUpdate
 }) {
   return (
     <aside className="sidebar">
@@ -115,7 +117,20 @@ export function Sidebar({
             <small>{profileSub || "Ver meu perfil"}</small>
           </div>
         </div>
-        <div 
+        {silentUpdate?.phase === "ready" && (
+          <div className="sbUpdate" title="Ela também instala sozinha quando você fechar o VozLab.">
+            <b>Versão v{silentUpdate.version} pronta</b>
+            <small>Instala sozinha quando você fechar o app.</small>
+            <button className="btn btn-primary" onClick={onInstallUpdate}>Reiniciar e atualizar</button>
+          </div>
+        )}
+        {silentUpdate?.phase === "downloading" && (
+          <div className="sbUpdate muted">
+            <small>Baixando v{silentUpdate.version}... {Math.round((silentUpdate.progress || 0) * 100)}%</small>
+            <span className="sbUpdateBar"><i style={{ width: `${Math.round((silentUpdate.progress || 0) * 100)}%` }} /></span>
+          </div>
+        )}
+        <div
           onClick={onVersionClick}
           onMouseEnter={(e) => e.currentTarget.style.color = "var(--purple)"}
           onMouseLeave={(e) => e.currentTarget.style.color = "var(--text-muted)"}

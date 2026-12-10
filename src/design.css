@@ -1198,6 +1198,13 @@ input[type=range] { touch-action: none; }
 .rmTileName { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: #fff; }
 .rmTileName b { font-size: 13px; white-space: nowrap; }
 .rmTileName small { font-size: 11.5px; color: rgba(255, 255, 255, .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbUpdate { width: 100%; margin-top: 10px; padding: 9px 10px; display: flex; flex-direction: column; gap: 4px; border-radius: 10px; border: 1px solid rgba(var(--accent-rgb), .35); background: rgba(var(--accent-rgb), .1); text-align: left; }
+.sbUpdate b { font-size: 11.5px; color: var(--text); }
+.sbUpdate small { font-size: 10.5px; color: var(--text-secondary); line-height: 1.35; }
+.sbUpdate .btn { margin-top: 4px; padding: 5px 8px; font-size: 11px; width: 100%; justify-content: center; }
+.sbUpdate.muted { border-color: var(--border); background: transparent; }
+.sbUpdateBar { height: 4px; border-radius: 4px; background: var(--bg-input); overflow: hidden; }
+.sbUpdateBar i { display: block; height: 100%; background: var(--purple, rgb(var(--accent-rgb))); transition: width .3s ease; }
 .rmSignal { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex-shrink: 0; }
 .rmSignal i { width: 3px; border-radius: 1px; background: rgba(255, 255, 255, .28); }
 .rmSignal i:nth-child(1) { height: 5px; }

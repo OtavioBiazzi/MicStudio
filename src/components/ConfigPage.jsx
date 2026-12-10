@@ -213,6 +213,8 @@ export function ConfigPage({
   updateStatus = "",
   autoUpdateCheck = true,
   setAutoUpdateCheck,
+  autoInstallUpdates = true,
+  setAutoInstallUpdates,
   onCheckUpdates
 }) {
   const [tab, setTab] = useState("audio");
@@ -795,13 +797,14 @@ export function ConfigPage({
               </div>
             </Section>
 
-            <Section icon={ArrowClockwise} title="Atualizações" desc="O app só procura versão nova quando abre ou quando você clica no botão. Nunca fica procurando sozinho o tempo todo.">
+            <Section icon={ArrowClockwise} title="Atualizações" desc="O app procura versão nova quando abre (e a cada 4 horas se ficar aberto). É uma consulta pequena ao GitHub.">
               <Row label={`Versão instalada ${appVersion}`} desc={updateStatus || "Clique para ver se existe uma versão mais nova."}>
                 <button className="btn btn-ghost" onClick={() => onCheckUpdates?.()}>
                   <ArrowClockwise size={14} /> Procurar atualização
                 </button>
               </Row>
               <SwitchRow label="Procurar ao abrir o app" desc="Ligado por padrão. Desligue se preferir atualizar só pelo botão acima." checked={autoUpdateCheck} onChange={(v) => setAutoUpdateCheck?.(v)} />
+              <SwitchRow label="Atualizar sozinho" desc="Baixa a versão nova em segundo plano e instala quando você fechar o VozLab, sem perguntar. Desligado, o app só avisa." checked={autoInstallUpdates} onChange={(v) => setAutoInstallUpdates?.(v)} />
             </Section>
 
             <Section icon={Wrench} title="Manutenção" advanced danger desc="Cada botão diz exatamente o que faz. Seus sons e perfis nunca são apagados por aqui.">

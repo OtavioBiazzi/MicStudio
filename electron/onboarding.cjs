@@ -12,6 +12,17 @@ function createSessionGate() {
   };
 }
 
+// Quem ja tinha o VozLab antes tem um "intro-video-<versao>.json" na pasta: nao e a primeira instalacao.
+async function hasOlderMarker(markerPath) {
+  try {
+    const names = await fs.readdir(path.dirname(markerPath));
+    return names.some((name) => /^intro-video-.+\.json$/i.test(name));
+  } catch {
+    return false;
+  }
+}
+
+// O video de apresentacao abre UMA vez, na primeira instalacao. Atualizacoes nunca abrem o video.
 function createIntroOpener(markerPath, openExternal) {
   let pending;
   return () => {
@@ -24,6 +35,10 @@ function createIntroOpener(markerPath, openExternal) {
         if (error.code !== "ENOENT") throw error;
       }
       await fs.mkdir(path.dirname(markerPath), { recursive: true });
+      if (await hasOlderMarker(markerPath)) {
+        await fs.writeFile(markerPath, JSON.stringify({ introVideo: 1, upgraded: true })).catch(() => {});
+        return false;
+      }
       // Reserve the one-time action before opening the browser, including upgrades.
       await fs.writeFile(markerPath, JSON.stringify({ introVideo: 1 }), { flag: "wx" });
       try {

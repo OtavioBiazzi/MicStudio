@@ -29,6 +29,14 @@ contextBridge.exposeInMainWorld("micfudiddo", {
   setLaunchAtStartup: (enabled) => ipcRenderer.invoke("app:set-launch-at-startup", Boolean(enabled)),
   getLaunchAtStartup: () => ipcRenderer.invoke("app:get-launch-at-startup"),
   updateApp: (downloadUrl) => ipcRenderer.invoke("app:update-app", downloadUrl),
+  getUpdateState: () => ipcRenderer.invoke("app:update-state"),
+  prepareUpdate: (options) => ipcRenderer.invoke("app:update-prepare", options),
+  installUpdateNow: () => ipcRenderer.invoke("app:update-install-now"),
+  onUpdateState: (callback) => {
+    const listener = (_event, status) => callback?.(status);
+    ipcRenderer.on("app:update-state", listener);
+    return () => ipcRenderer.removeListener("app:update-state", listener);
+  },
   openReleases: () => ipcRenderer.invoke("app:open-releases"),
   openSoundSettings: () => ipcRenderer.invoke("system:open-sound-settings"),
   openSoundControlPanel: () => ipcRenderer.invoke("system:open-mmsys"),

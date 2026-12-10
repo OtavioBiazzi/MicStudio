@@ -1646,16 +1646,24 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 const LOCAL_CHANGELOGS = {
   "v2.10.0": `### Versão 2.10.0
 
-**O VozLab agora se atualiza sozinho**
-- Quando sai versão nova, o app **baixa em segundo plano** (sem janela, sem perguntar) e **instala quando você fechar o VozLab**. Na próxima vez que abrir, já está na versão nova.
-- Na barra lateral aparece **"Versão nova pronta"** com o botão **Reiniciar e atualizar**, para quem quiser atualizar na hora (o app fecha, instala e abre de novo sozinho).
-- O download é conferido com o código (sha512) que o GitHub publica: se o arquivo chegar corrompido, ele é descartado e nada é instalado.
-- Com o app aberto o dia todo, ele olha de novo a cada 4 horas.
-- Quer controlar na mão? Em **Configurações → Atualizações**, desligue **Atualizar sozinho** e o app volta a só avisar.
-- Isso resolve de vez o amigo que não conseguia atualizar.
+**Atualiza sozinho**
+- A versão nova baixa em segundo plano e instala quando você fecha o VozLab. Sem janela, sem perguntar.
+- Quer na hora? Clique em **Reiniciar e atualizar** na barra lateral.
+- O download é conferido: arquivo corrompido é descartado.
+- Dá para desligar em Configurações → Atualizações.
+- O vídeo do YouTube não abre mais ao atualizar (só na primeira instalação).
 
-**Sem vídeo do YouTube ao atualizar**
-- O vídeo de apresentação agora abre só na primeira instalação. Atualizações nunca mais abrem o navegador.
+**Sala de compartilhamento nova**
+- O aviso da sala saiu de cima dos botões: agora fica fixo na barra lateral, com chat, parar e sair.
+- **Chat e lista de pessoas** abrem e fecham pelos botões no topo. Com o chat fechado, as mensagens novas aparecem rapidinho em cima da tela.
+- Reações num botão só (😀), barra de baixo mais limpa.
+- **Apontar na tela:** Alt + clique (ou o botão da mira) mostra uma marquinha para todo mundo que está vendo. Quem transmite recebe um aviso.
+- Dá para ver **quem está assistindo** cada tela.
+- **Reconexão automática:** se o Radmin oscilar e a tela cair, ela volta sozinha.
+- **Qualidade leve:** clique com o botão direito na tela de alguém para pedir uma imagem mais leve quando a sua conexão estiver ruim.
+
+**Menos informação na tela**
+- Números técnicos (resolução, FPS, ping, perda) ficaram escondidos. Passe o mouse nas barrinhas de sinal para ver, ou ligue o **Modo detalhado** em Configurações → Interface.
 `,
   "v2.9.1": `### Versão 2.9.1
 

@@ -188,7 +188,8 @@ function cleanLive(value) {
   return {
     title: cleanText(value.title, 60) || "Tela",
     quality: cleanText(value.quality, 24),
-    audio: Boolean(value.audio)
+    audio: Boolean(value.audio),
+    viewers: Array.isArray(value.viewers) ? value.viewers.slice(0, 10).map((id) => cleanText(id, 64)).filter(Boolean) : []
   };
 }
 

@@ -60,3 +60,13 @@ test("barrinhas de sinal", () => {
   assert.equal(connectionQuality({ lossPct: 8, pingMs: 30 }), "bad");
   assert.equal(connectionQuality({ lossPct: 0, pingMs: 30, froze: true }), "bad");
 });
+
+test("qualidade leve: fica no degrau pedido, mas ainda desce se a conexao piorar", () => {
+  const peer = { level: 2, minLevel: 2 };
+  for (let i = 0; i < 30; i++) peer.level = nextAdaptLevel(peer, { lost: 0, rttMs: 20 });
+  assert.equal(peer.level, 2);
+  for (let i = 0; i < 3; i++) peer.level = nextAdaptLevel(peer, { lost: 0.2, rttMs: 20 });
+  assert.equal(peer.level, 3);
+  for (let i = 0; i < 40; i++) peer.level = nextAdaptLevel(peer, { lost: 0, rttMs: 20 });
+  assert.equal(peer.level, 2);
+});

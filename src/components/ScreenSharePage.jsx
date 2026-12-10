@@ -4,15 +4,16 @@ import {
   Info, StopCircle, SpeakerHigh, SpeakerSlash, SpeakerSimpleHigh, ArrowsLeftRight, Question, CaretDown, ArrowSquareOut,
   Users, Crown, Hash, PaperPlaneRight, Plus, Eye, EyeSlash, Screencast, ChatsCircle, UsersThree, SignIn,
   Play, Stop, Check, DownloadSimple, MusicNotes, MagnifyingGlass, ImageSquare, PlusCircle, Microphone, FileAudio,
-  PictureInPicture, UserCircle
+  PictureInPicture, UserCircle, Crosshair, Smiley, SidebarSimple, ChatCircleDots, Gauge
 } from "@phosphor-icons/react";
 import { ProfileCard, ProfilePhoto } from "./ProfileCard";
+import { useDetailMode } from "../detailMode";
 import {
   RESOLUTIONS, FRAME_RATES, MAX_VOICE_SECONDS, DEFAULT_ROOM, useScreenShare, isScreenShareAvailable, listScreenSources, listAddresses, enterRoom,
   leaveRoom, createRoomId, startDiscovery, stopDiscovery, probeRoom, readRecentHosts, forgetRecentHost, readHostPrefs,
   saveHostPrefs, startShare, stopShare, watch, unwatch, setFocus, sendChat, setChatVisible, kickMember, readVolume,
   saveVolume, clearScreenShareError, installScreenShareBridge, REACTIONS, react, sendImage, sendSound, saveSoundToDisk,
-  saveImageToDisk, sendAudioBlob
+  saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality
 } from "../screenShare";
 
 const RADMIN_URL = "https://www.radmin-vpn.com/br/";
@@ -58,6 +59,69 @@ function VideoView({ stream, muted = true, volume = 1, className = "", onDoubleC
   return <video ref={ref} className={className} autoPlay playsInline muted={muted} onDoubleClick={onDoubleClick} />;
 }
 
+// Converte um clique em coordenadas 0..1 da IMAGEM (o video fica com faixas pretas quando o formato nao bate).
+function videoContentBox(video) {
+  if (!video) return null;
+  const rect = video.getBoundingClientRect();
+  const vw = video.videoWidth || rect.width;
+  const vh = video.videoHeight || rect.height;
+  if (!vw || !vh || !rect.width || !rect.height) return null;
+  const scale = Math.min(rect.width / vw, rect.height / vh);
+  const width = vw * scale;
+  const height = vh * scale;
+  return { left: rect.left + (rect.width - width) / 2, top: rect.top + (rect.height - height) / 2, width, height, rect };
+}
+
+function videoPoint(tile, clientX, clientY) {
+  const box = videoContentBox(tile?.querySelector("video.rmVideo"));
+  if (!box) return null;
+  const x = (clientX - box.left) / box.width;
+  const y = (clientY - box.top) / box.height;
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+}
+
+function PingLayer({ tileRef, pings }) {
+  const [box, setBox] = useState(null);
+  useEffect(() => {
+    if (!pings.length) return undefined;
+    const measure = () => {
+      const tile = tileRef.current;
+      const content = videoContentBox(tile?.querySelector("video.rmVideo"));
+      if (!tile || !content) { setBox(null); return; }
+      const tileRect = tile.getBoundingClientRect();
+      setBox({ left: content.left - tileRect.left, top: content.top - tileRect.top, width: content.width, height: content.height });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [pings, tileRef]);
+  if (!pings.length || !box) return null;
+  return (
+    <div className="rmPingLayer" style={box}>
+      {pings.map((ping) => (
+        <span key={ping.id} className="rmPing" style={{ left: `${ping.x * 100}%`, top: `${ping.y * 100}%`, "--ping": avatarColor(ping.from) }}>
+          <i /><i />
+          <em>{ping.name}</em>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ViewerStack({ ids = [], members = [] }) {
+  const viewers = ids.map((id) => members.find((member) => member.id === id)).filter(Boolean);
+  if (!viewers.length) return null;
+  const names = viewers.map((member) => member.name).join(", ");
+  return (
+    <span className="rmViewers" title={`Assistindo: ${names}`} aria-label={`Assistindo: ${names}`}>
+      {viewers.slice(0, 4).map((member) => (
+        <Avatar key={member.id} name={member.name} seed={member.clientId} profile={member.profile} size={18} />
+      ))}
+      {viewers.length > 4 && <em>+{viewers.length - 4}</em>}
+    </span>
+  );
+}
+
 function statText(stats) {
   if (!stats) return "Conectando...";
   const parts = [];
@@ -74,10 +138,11 @@ const SIGNAL_TEXT = {
   bad: "Conexão ruim (Radmin/internet). A qualidade baixa sozinha para não travar."
 };
 
-function SignalBars({ quality }) {
+function SignalBars({ quality, stats = null }) {
   if (!quality) return null;
+  const text = stats ? `${SIGNAL_TEXT[quality]}\n${statText(stats)}` : SIGNAL_TEXT[quality];
   return (
-    <span className={`rmSignal ${quality}`} title={SIGNAL_TEXT[quality]} aria-label={SIGNAL_TEXT[quality]}>
+    <span className={`rmSignal ${quality}`} title={text} aria-label={SIGNAL_TEXT[quality]}>
       <i /><i /><i />
     </span>
   );
@@ -670,7 +735,7 @@ function saveHideOwnPreview(hidden) {
   try { localStorage.setItem(OWN_PREVIEW_KEY, hidden ? "1" : "0"); } catch {}
 }
 
-function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTogglePreview, onVolume, onMute, onFullscreen, onPopout, onProfile, onClose }) {
+function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTogglePreview, onPing, quality, onVolume, onMute, onFullscreen, onPopout, onProfile, onClose }) {
   const ref = useRef(null);
   useEffect(() => {
     const close = (event) => { if (!ref.current?.contains(event.target)) onClose(); };
@@ -696,6 +761,12 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
         </div>
       )}
       {!own && live?.audio && <button onClick={onMute}>{muted ? <SpeakerSimpleHigh size={15} /> : <SpeakerSlash size={15} />} {muted ? "Ativar o som" : "Silenciar"}</button>}
+      {onPing && <button onClick={onPing}><Crosshair size={15} /> Apontar aqui</button>}
+      {!own && (
+        <button onClick={() => { setWatchQuality(member.id, quality === "low" ? "auto" : "low"); onClose(); }} title="Para conexão ruim: a imagem vem mais leve (menos resolução e dados) e trava menos.">
+          <Gauge size={15} /> {quality === "low" ? "Voltar à qualidade automática" : "Qualidade leve (conexão ruim)"}
+        </button>
+      )}
       {own && <button onClick={onTogglePreview}>{previewHidden ? <Eye size={15} /> : <EyeSlash size={15} />} {previewHidden ? "Mostrar a prévia" : "Ocultar a prévia"}</button>}
       {!(own && previewHidden) && <button onClick={onFullscreen}><CornersOut size={15} /> Tela cheia</button>}
       {!(own && previewHidden) && <button onClick={onPopout}><PictureInPicture size={15} /> Abrir em janela fixa</button>}
@@ -709,7 +780,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
   );
 }
 
-function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, audioSources = [], reduced = false, onOpenProfile }) {
+function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], audioSources = [], reduced = false, onOpenProfile }) {
   const tileRef = useRef(null);
   const volumeKey = member.clientId || member.id;
   const [volume, setVolume] = useState(() => readVolume(volumeKey));
@@ -717,6 +788,14 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   const [menu, setMenu] = useState(null);
   const [idle, setIdle] = useState(false);
   const [previewHidden, setPreviewHidden] = useState(() => own && readHideOwnPreview());
+  const [pingMode, setPingMode] = useState(false);
+  const detail = useDetailMode();
+  useEffect(() => {
+    if (!pingMode) return undefined;
+    const key = (event) => { if (event.key === "Escape") setPingMode(false); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [pingMode]);
   const idleTimer = useRef(null);
   const mediaStream = stream?.stream || null;
   const hideVideo = own && previewHidden;
@@ -749,11 +828,27 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     saveVolume(volumeKey, value);
   };
   const status = own ? "live" : stream?.status;
+  const tileInfo = own
+    ? `${watchers} assistindo${detail && audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}${reduced ? " · qualidade reduzida (conexão ruim)" : ""}`
+    : detail ? statText(stream?.stats) : stream?.stats ? "" : "Conectando...";
+  // "Olha aqui": Alt + clique, o botao da mira ou o menu do botao direito.
+  const pingAt = (clientX, clientY) => {
+    const point = videoPoint(tileRef.current, clientX, clientY);
+    if (point) sendPing(member.id, point.x, point.y);
+    return Boolean(point);
+  };
+  const clickTile = (event) => {
+    if ((event.altKey || pingMode) && mediaStream && !hideVideo) {
+      if (pingAt(event.clientX, event.clientY)) setPingMode(false);
+      return;
+    }
+    if (!focused) onFocus(member.id);
+  };
   return (
     <div
       ref={tileRef}
-      className={`rmTile ${focused ? "focused" : ""} ${idle && !menu ? "idle" : ""}`}
-      onClick={() => !focused && onFocus(member.id)}
+      className={`rmTile ${focused ? "focused" : ""} ${idle && !menu ? "idle" : ""} ${pingMode ? "pinging" : ""}`}
+      onClick={clickTile}
       onMouseMove={wake}
       onMouseEnter={wake}
       onMouseLeave={() => { clearTimeout(idleTimer.current); setIdle(false); }}
@@ -764,18 +859,23 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
         <div className="rmOwnHidden">
           <Avatar name={member.name} seed={member.clientId} profile={member.profile} size={focused ? 64 : 34} live />
           <b>Você está ao vivo</b>
-          {focused && <small>A prévia está oculta só aqui. Quem assiste continua vendo a sua tela normalmente.</small>}
-          <button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); togglePreview(); }}><Eye size={15} /> Mostrar a prévia</button>
+          <button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); togglePreview(); }} title="A prévia some só aqui: quem assiste continua vendo a sua tela."><Eye size={15} /> Mostrar a prévia</button>
         </div>
       )}
+      {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} />}
       {status === "connecting" && <div className="rmTileWait"><span className="ssSpinner" /> Abrindo a tela de {member.name}...</div>}
+      {status === "reconnecting" && <div className="rmTileWait"><span className="ssSpinner" /> A conexão caiu. Reconectando com {member.name}...</div>}
+      {status === "live" && stream?.unstable && <div className="rmTileUnstable"><WifiSlash size={14} /> Conexão instável...</div>}
+      {pingMode && <div className="rmPingHint">Clique onde você quer apontar <small>(Esc cancela)</small></div>}
       {status === "error" && <div className="rmTileWait error">{stream.error}</div>}
       <div className="rmTileBar" onClick={(e) => e.stopPropagation()}>
         <span className="rmTileName">
           <span className="rmLivePill small"><span className="ssDot" /> AO VIVO</span>
           <b>{own ? "Você" : member.name}</b>
-          {!own && <SignalBars quality={stream?.stats?.quality} />}
-          <small>{own ? `${watchers} assistindo${audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}${reduced ? " · conexão ruim, qualidade reduzida" : ""}` : statText(stream?.stats)}</small>
+          {!own && <SignalBars quality={stream?.stats?.quality} stats={stream?.stats} />}
+          <ViewerStack ids={viewerIds} members={members} />
+          {!own && stream?.quality === "low" && <span className="rmTag" title="Qualidade leve ligada (clique com o botão direito para mudar)">LEVE</span>}
+          {tileInfo && <small>{tileInfo}</small>}
         </span>
         {hasAudio && (
           <span className="ssVolume">
@@ -788,6 +888,11 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
         {own && (
           <button className="ssIconBtn light" onClick={togglePreview} title={previewHidden ? "Mostrar a prévia da sua tela" : "Ocultar a prévia da sua tela (quem assiste continua vendo)"} aria-label={previewHidden ? "Mostrar a prévia" : "Ocultar a prévia"}>
             {previewHidden ? <Eye size={17} /> : <EyeSlash size={17} />}
+          </button>
+        )}
+        {mediaStream && !hideVideo && (
+          <button className={`ssIconBtn light ${pingMode ? "on" : ""}`} onClick={() => setPingMode((value) => !value)} title="Apontar na tela: clique e todo mundo que está vendo vê a marquinha (atalho: Alt + clique)" aria-label="Apontar na tela">
+            <Crosshair size={17} />
           </button>
         )}
         {!hideVideo && <button className="ssIconBtn light" onClick={() => openPopout(member, mediaStream)} title="Abrir em janela fixa" aria-label="Abrir em janela fixa"><PictureInPicture size={17} /></button>}
@@ -805,6 +910,8 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
           muted={muted}
           previewHidden={previewHidden}
           onTogglePreview={() => { setMenu(null); togglePreview(); }}
+          onPing={mediaStream && !hideVideo && videoPoint(tileRef.current, menu.x, menu.y) ? () => { pingAt(menu.x, menu.y); setMenu(null); } : null}
+          quality={stream?.quality}
           onVolume={changeVolume}
           onMute={() => setMuted((value) => !value)}
           onFullscreen={() => { setMenu(null); fullscreen(); }}
@@ -818,6 +925,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
 }
 
 function Stage({ share, setToast, onShare, onOpenProfile }) {
+  const detail = useDetailMode();
   const me = share.me;
   const members = share.members;
   const watchedIds = Object.keys(share.streams);
@@ -835,6 +943,9 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
     stream: tile.stream,
     own: tile.own,
     watchers: share.watchers.length,
+    viewerIds: tile.own ? share.watchers : tile.member.live?.viewers || [],
+    members: share.members,
+    pings: (share.pings || []).filter((ping) => ping.stream === tile.member.id),
     audioSources: tile.own ? share.share?.audioSources || [] : [],
     reduced: tile.own ? Boolean(share.share?.reduced) : false,
     onFocus: setFocus,
@@ -853,7 +964,7 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
                 {liveOthers.map((member) => (
                   <button key={member.id} className="rmLiveCard" onClick={() => watch(member.id)}>
                     <Avatar name={member.name} seed={member.clientId} profile={member.profile} size={40} live />
-                    <span><b>{member.name}</b><small>{member.live.title}{member.live.quality ? ` · ${member.live.quality}` : ""}{member.live.audio ? " · com som" : ""}</small></span>
+                    <span><b>{member.name}</b><small>{member.live.title}{detail && member.live.quality ? ` · ${member.live.quality}` : ""}{detail && member.live.audio ? " · com som" : ""}</small></span>
                     <span className="rmLiveCardBtn"><Eye size={15} /> Assistir</span>
                   </button>
                 ))}
@@ -862,7 +973,6 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
           ) : (
             <>
               <b>Ninguém está compartilhando a tela</b>
-              <small>Clique em <b>Compartilhar tela</b> para mostrar a sua. Quem estiver na sala vê você ao vivo.</small>
               <button className="btn btn-primary rmShareCta" onClick={onShare}><Broadcast size={17} weight="fill" /> Compartilhar tela</button>
             </>
           )}
@@ -1020,7 +1130,7 @@ function SoundPicker({ sounds, onClose, setToast, call }) {
     <div className="modalOverlay" onClick={onClose}>
       <div className="modalContent rmModal rmSoundPicker" onClick={(e) => e.stopPropagation()}>
         <div className="rmModalHead"><MusicNotes size={18} weight="fill" /> <b>Mandar um som no chat</b></div>
-        <p className="ssMuted small">Os amigos ouvem no chat e podem salvar no soundboard deles. Sons de até 5 minutos (os mais longos vão só com os 5 primeiros).</p>
+        <p className="ssMuted small">Até 5 minutos por som.</p>
         <label className="ssSearch rmSoundSearch">
           <MagnifyingGlass size={14} />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Procurar no seu soundboard" />
@@ -1135,7 +1245,7 @@ function VoiceRecorder({ onCancel, onSend, setToast }) {
   );
 }
 
-function ChatPanel({ share, sounds, setToast, call, onOpenProfile }) {
+function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
   const [text, setText] = useState("");
   const [menu, setMenu] = useState(false);
   const [soundPicker, setSoundPicker] = useState(false);
@@ -1195,9 +1305,12 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile }) {
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
       onDrop={(e) => { e.preventDefault(); setDragging(false); sendImages(e.dataTransfer.files); }}
     >
-      <div className="rmColHead"><ChatsCircle size={15} weight="fill" /> Chat da sala</div>
+      <div className="rmColHead">
+        <ChatsCircle size={15} weight="fill" /> Chat da sala
+        {onHide && <button className="rmColHide" onClick={onHide} title="Esconder o chat (o botão no topo traz de volta)" aria-label="Esconder o chat"><X size={14} /></button>}
+      </div>
       <div className="rmChatList" ref={listRef}>
-        {share.chat.length === 0 && <p className="ssMuted small rmChatEmpty">Ninguém falou nada ainda. Mande uma mensagem, uma imagem ou um som!</p>}
+        {share.chat.length === 0 && <p className="ssMuted small rmChatEmpty">Nenhuma mensagem ainda.</p>}
         {share.chat.map((message) => {
           if (message.system) return <div key={message.id} className="rmChatSystem">{message.text}</div>;
           const author = membersById.get(message.from);
@@ -1308,8 +1421,84 @@ function Reactions({ reactions }) {
   );
 }
 
+const ROOM_LAYOUT_KEY = "vozlab.roomLayout";
+function readRoomLayout() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ROOM_LAYOUT_KEY) || "{}");
+    return { members: saved.members !== false, chat: saved.chat !== false };
+  } catch {
+    return { members: true, chat: true };
+  }
+}
+
+function ReactButton() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event) => { if (!ref.current?.contains(event.target)) setOpen(false); };
+    const key = (event) => { if (event.key === "Escape") setOpen(false); };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", key); };
+  }, [open]);
+  return (
+    <div className="rmReactWrap" ref={ref}>
+      <button className={`rmCtrlBtn ${open ? "on" : ""}`} onClick={() => setOpen((value) => !value)} title="Reagir para a sala" aria-label="Reagir">
+        <Smiley size={20} />
+      </button>
+      {open && (
+        <div className="rmReactPop" role="group" aria-label="Reações">
+          {REACTIONS.map((emoji) => (
+            <button key={emoji} onClick={() => react(emoji)} title="Reagir para a sala">{emoji}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Com o chat fechado, as mensagens novas aparecem rapidinho em cima da tela (dá para abrir o chat clicando).
+function ChatPeek({ share, onOpen }) {
+  const [items, setItems] = useState([]);
+  const lastId = useRef(share.chat[share.chat.length - 1]?.id);
+  useEffect(() => {
+    const last = share.chat[share.chat.length - 1];
+    if (!last || last.id === lastId.current) return;
+    lastId.current = last.id;
+    if (last.system || last.from === share.me) return;
+    setItems((current) => [...current.filter((item) => item.id !== last.id), last].slice(-3));
+    setTimeout(() => setItems((current) => current.filter((item) => item.id !== last.id)), 6000);
+  }, [share.chat, share.me]);
+  if (!items.length) return null;
+  const memberOf = (id) => share.members.find((member) => member.id === id);
+  return (
+    <div className="rmPeek">
+      {items.map((message) => {
+        const member = memberOf(message.from);
+        const what = message.text || (message.attachment?.voice ? "mandou um áudio" : message.attachment?.kind === "image" ? "mandou uma imagem" : message.attachment ? "mandou um som" : "");
+        return (
+          <button key={message.id} className="rmPeekItem" onClick={onOpen} title="Abrir o chat">
+            <Avatar name={message.name} seed={member?.clientId} profile={member?.profile} size={26} />
+            <span><b>{message.name}</b><small>{what}</small></span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function RoomView({ share, setToast, sounds, call }) {
+  const detail = useDetailMode();
   const [picker, setPicker] = useState(false);
+  const [layout, setLayout] = useState(readRoomLayout);
+  const toggleLayout = (part) => {
+    setLayout((current) => {
+      const next = { ...current, [part]: !current[part] };
+      try { localStorage.setItem(ROOM_LAYOUT_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
   const [profileOf, setProfileOf] = useState(null);
   const room = share.room;
   const meMember = share.members.find((member) => member.id === share.me);
@@ -1341,10 +1530,20 @@ function RoomView({ share, setToast, sounds, call }) {
             <Copy size={13} /> {inviteIp}
           </button>
         )}
+        <span className="rmTopToggles">
+          <button className={`rmTopBtn ${layout.members ? "on" : ""}`} onClick={() => toggleLayout("members")} title={layout.members ? "Esconder a lista de pessoas" : "Mostrar a lista de pessoas"} aria-label="Lista de pessoas">
+            <Users size={18} />
+          </button>
+          <button className={`rmTopBtn ${layout.chat ? "on" : ""}`} onClick={() => toggleLayout("chat")} title={layout.chat ? "Esconder o chat" : "Mostrar o chat"} aria-label="Chat da sala">
+            <ChatCircleDots size={18} />
+            {!layout.chat && share.unread > 0 && <span className="ssDockBadge">{share.unread > 9 ? "9+" : share.unread}</span>}
+          </button>
+        </span>
         <button className="btn ssStopBtn" onClick={() => leaveRoom()}><SignOut size={15} /> Sair da sala</button>
       </header>
 
-      <div className="rmBody">
+      <div className="rmBody" style={{ gridTemplateColumns: [layout.members && "var(--rm-members-w)", "minmax(0, 1fr)", layout.chat && "var(--rm-chat-w)"].filter(Boolean).join(" ") }}>
+        {layout.members && (
         <aside className="rmMembers">
           {live.length > 0 && (
             <>
@@ -1359,11 +1558,13 @@ function RoomView({ share, setToast, sounds, call }) {
             <MemberRow key={member.id} member={member} me={share.me} isHostView={room.isHost} watching={false} onWatch={toggleWatch} onOpen={() => setProfileOf(member.id)} />
           ))}
         </aside>
+        )}
 
         <div className="rmCenter">
           <div className="rmStageWrap">
             <Stage share={share} setToast={setToast} onShare={() => setPicker(true)} onOpenProfile={(member) => setProfileOf(member.id)} />
             <Reactions reactions={share.reactions || []} />
+            {!layout.chat && <ChatPeek share={share} onOpen={() => toggleLayout("chat")} />}
           </div>
           <div className="rmControls">
             {share.share ? (
@@ -1371,7 +1572,7 @@ function RoomView({ share, setToast, sounds, call }) {
                 <span className="rmLiveInfo">
                   <span className="rmLivePill"><span className="ssDot" /> AO VIVO</span>
                   <b>{share.share.sourceName}</b>
-                  <small>{share.share.label} · {share.watchers.length} assistindo{share.share.hasAudio ? ` · som: ${share.share.audioSources?.length ? share.share.audioSources.join(", ") : share.share.audioMode === "app" ? "do app" : "do PC"}` : " · sem som"}</small>
+                  <small>{detail ? `${share.share.label} · ` : ""}{share.watchers.length} assistindo{detail ? (share.share.hasAudio ? ` · som: ${share.share.audioSources?.length ? share.share.audioSources.join(", ") : share.share.audioMode === "app" ? "do app" : "do PC"}` : " · sem som") : ""}</small>
                 </span>
               </>
             ) : (
@@ -1382,11 +1583,7 @@ function RoomView({ share, setToast, sounds, call }) {
                 </button>
               </span>
             )}
-            <div className="rmReactBar" role="group" aria-label="Reagir">
-              {REACTIONS.map((emoji) => (
-                <button key={emoji} onClick={() => react(emoji)} title="Reagir para a sala">{emoji}</button>
-              ))}
-            </div>
+            <ReactButton />
             {share.share ? (
               <>
                 <button className="btn btn-ghost ssSmallBtn" onClick={() => setPicker(true)}><ArrowsLeftRight size={15} /> Trocar</button>
@@ -1398,7 +1595,7 @@ function RoomView({ share, setToast, sounds, call }) {
           </div>
         </div>
 
-        <ChatPanel share={share} sounds={sounds} setToast={setToast} call={call} onOpenProfile={(member) => setProfileOf(member.id)} />
+        {layout.chat && <ChatPanel share={share} sounds={sounds} setToast={setToast} call={call} onOpenProfile={(member) => setProfileOf(member.id)} onHide={() => toggleLayout("chat")} />}
       </div>
 
       {picker && <SharePicker current={share.share} onClose={() => setPicker(false)} setToast={setToast} />}
@@ -1428,7 +1625,7 @@ export function ScreenSharePage({ setToast, sounds = [], call }) {
       <header className="ssHeader">
         <div>
           <h1>Salas</h1>
-          <p>Igual a uma call do Discord, mas só para compartilhar a tela: entre na sala e quem quiser mostra a tela para os outros.</p>
+          <p>Compartilhe a tela com os amigos.</p>
         </div>
       </header>
       {share.phase === "joining" ? (
@@ -1456,16 +1653,29 @@ export function ScreenShareFloating({ page, setPage, setToast }) {
     }
   }, [share.error, setToast]);
 
-  if (page === "tela" || share.phase === "lobby") return null;
+  if (share.phase === "lobby") return null;
+  // Painel fixo na barra lateral (igual ao "Voz conectada" do Discord): nao fica mais por cima dos botoes das
+  // outras abas.
   const liveCount = share.members.filter((member) => member.live).length;
+  const joining = share.phase === "joining" || share.reconnecting;
+  const status = joining ? (share.reconnecting ? "Reconectando..." : "Entrando...") : share.share ? "Você está ao vivo" : "Conectado à sala";
+  const detail = `${share.members.length} ${share.members.length === 1 ? "pessoa" : "pessoas"}${liveCount ? ` · ${liveCount} ao vivo` : ""}`;
   return (
-    <div className="ssFloat">
-      {share.share ? <span className="ssDot" /> : <UsersThree size={18} weight="fill" />}
-      <button className="ssFloatMain" onClick={() => setPage("tela")}>
-        {share.phase === "joining" ? "Entrando na sala..." : `${share.room?.name} · ${share.members.length} ${share.members.length === 1 ? "pessoa" : "pessoas"}${liveCount ? ` · ${liveCount} ao vivo` : ""}`}
+    <div className={`ssDock ${share.share ? "live" : ""} ${joining ? "joining" : ""}`}>
+      <button className="ssDockMain" onClick={() => setPage("tela")} title={`Abrir a ${share.room?.name || "sala"}`}>
+        <span className="ssDockStatus">{share.share ? <span className="ssDot" /> : <WifiHigh size={14} weight="bold" />} {status}</span>
+        <span className="ssDockRoom">{share.room?.name || "Sala"} <small>· {detail}</small></span>
       </button>
-      {share.unread > 0 && <span className="rmUnread">{share.unread}</span>}
-      <button className="ssIconBtn" onClick={() => leaveRoom()} title="Sair da sala" aria-label="Sair da sala"><SignOut size={16} /></button>
+      <span className="ssDockBtns">
+        <button className="ssIconBtn" onClick={() => setPage("tela")} title={share.unread ? `${share.unread} mensagens novas` : "Abrir o chat da sala"} aria-label="Abrir o chat da sala">
+          <ChatsCircle size={16} />
+          {share.unread > 0 && <span className="ssDockBadge">{share.unread > 9 ? "9+" : share.unread}</span>}
+        </button>
+        {share.share && (
+          <button className="ssIconBtn danger" onClick={() => stopShare()} title="Parar de compartilhar" aria-label="Parar de compartilhar"><StopCircle size={16} /></button>
+        )}
+        <button className="ssIconBtn" onClick={() => leaveRoom()} title="Sair da sala" aria-label="Sair da sala"><SignOut size={16} /></button>
+      </span>
     </div>
   );
 }

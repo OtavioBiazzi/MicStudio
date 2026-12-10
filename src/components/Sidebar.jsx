@@ -51,7 +51,8 @@ export function Sidebar({
   appVersion,
   onVersionClick,
   silentUpdate,
-  onInstallUpdate
+  onInstallUpdate,
+  roomDock = null
 }) {
   return (
     <aside className="sidebar">
@@ -103,6 +104,7 @@ export function Sidebar({
       </nav>
 
       <div className="sidebar-bottom">
+        {roomDock}
         <div className="sidebar-profile" onClick={onOpenProfile} style={{ cursor: "pointer" }}>
           <div className="profile-avatar" style={{ overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: profileGradient(profileColor) }}>
             {profileImage ? (
@@ -120,7 +122,6 @@ export function Sidebar({
         {silentUpdate?.phase === "ready" && (
           <div className="sbUpdate" title="Ela também instala sozinha quando você fechar o VozLab.">
             <b>Versão v{silentUpdate.version} pronta</b>
-            <small>Instala sozinha quando você fechar o app.</small>
             <button className="btn btn-primary" onClick={onInstallUpdate}>Reiniciar e atualizar</button>
           </div>
         )}

@@ -254,7 +254,6 @@ export function OnlineSoundsPage({ state, call, setToast, soundboardFavorites, t
           <h1>Explorar sons</h1>
           <p>Biblioteca online: ouça uma prévia e adicione ao seu soundboard.</p>
         </div>
-        <LevelToggle state={state} call={call} setToast={setToast} />
         <button className="btn btn-ghost exYoutube" onClick={() => { setShowYoutubeModal(true); setShowFilters(false); }}>
           <YoutubeLogo size={16} weight="fill" /> Baixar do YouTube ou TikTok
         </button>
@@ -277,6 +276,7 @@ export function OnlineSoundsPage({ state, call, setToast, soundboardFavorites, t
           <button className="exSearchBtn" onClick={runSearch}>Buscar</button>
         </div>
 
+        <LevelToggle state={state} call={call} setToast={setToast} />
         <div className="exFilterWrap">
           <button className={`exFilterBtn ${showFilters || filtersActive ? "on" : ""}`} onClick={() => setShowFilters((open) => !open)} aria-expanded={showFilters}>
             <FadersHorizontal size={16} /> Filtros {filtersActive && <i className="exDot" />}

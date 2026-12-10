@@ -1644,6 +1644,21 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.13.0": `### Versão 2.13.0
+
+**Perfis refeitos**
+- Tudo no próprio cartão do perfil, sem janela escondida:
+  - **+ Jogo:** mostra os programas abertos agora (ou detecta o próximo que você abrir). O perfil entra sozinho quando aquele jogo estiver na tela.
+  - **Atalho:** clique e aperte as teclas.
+  - **Usar agora** e **Guardar voz de agora** (troca a voz guardada pela de agora).
+  - Também trocar microfone e fone, se quiser.
+- No topo, as chaves **Trocar sozinho pelo jogo** e **Voltar à voz de antes ao sair do jogo**.
+- Os jogos aparecem com o nome bonito (ex.: "VALORANT"), não com o nome do arquivo.
+
+**Ajustes**
+- Desligar o retorno da sua voz no fone não desliga mais os sons do soundboard. Cada um tem a sua chave no Mixer Rápido.
+- No Explorar Sons, o botão **Nivelado** foi para a barra de busca, ao lado de Filtros.
+`,
   "v2.12.3": `### Versão 2.12.3
 
 **Mixer Rápido de volta, melhorado**

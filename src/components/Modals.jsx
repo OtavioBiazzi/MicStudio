@@ -1644,6 +1644,13 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.13.2": `### Versão 2.13.2
+
+- A janela do perfil (sua e dos amigos na sala) estava com uma moldura cinza a mais em volta do cartão. Voltou ao normal.
+- Ligar e desligar o retorno da voz não volta mais o volume para 100%: fica no que você escolheu (mesmo em 1%).
+- Cada página abre do topo e não sobra mais espaço para rolar à toa: o título de Perfis não fica mais cortado.
+- Perfis usa a largura toda da janela.
+`,
   "v2.13.1": `### Versão 2.13.1
 
 **Tela não escorrega mais**

@@ -1863,3 +1863,4 @@ input[type=range] { touch-action: none; }
 /* Tela de abertura: os botoes da janela ficam na direita, como no resto do app */
 .appTitlebar > .windowControls:only-child { margin-left: auto; }
 .pfEmpty svg { color: var(--text-muted); }
+.page { box-sizing: border-box; }

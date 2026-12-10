@@ -99,7 +99,7 @@ export function UserPanel({
   // Fone: liga/desliga so o retorno da propria voz. Os sons do soundboard tem a chave deles no mixer.
   const toggleHearing = () => {
     if (hearing) updateControls({ monitor: false });
-    else updateControls((controls.monitorVolume ?? 1) < 0.05 ? { monitor: true, monitorVolume: 1 } : { monitor: true });
+    else updateControls({ monitor: true }); // liga/desliga sem mexer no volume que voce escolheu
   };
 
   return (

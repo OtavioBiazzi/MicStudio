@@ -507,6 +507,13 @@ function App() {
 
   // Persistence hooks
   useEffect(() => { localStorage.setItem("micfudiddo.page", page); }, [page]);
+  // Cada pagina abre do topo (antes herdava a rolagem da pagina anterior e cortava o titulo).
+  useEffect(() => {
+    const top = () => { const main = document.querySelector(".mainContent"); if (main) main.scrollTop = 0; };
+    top();
+    const timer = setTimeout(top, 220); // de novo depois da animacao de troca de pagina
+    return () => clearTimeout(timer);
+  }, [page]);
   useEffect(() => { localStorage.setItem("micfudiddo.accentColor", accentColor); }, [accentColor]);
   useEffect(() => { localStorage.setItem("micfudiddo.customAccentColor", customAccentColor); }, [customAccentColor]);
   useEffect(() => { localStorage.setItem("micfudiddo.profileName", profileName); }, [profileName]);

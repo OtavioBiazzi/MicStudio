@@ -35,7 +35,7 @@ function programLabel(exe) {
 
 function Toggle({ checked, onChange, label }) {
   return (
-    <label className="pfToggle" aria-label={label}>
+    <label className="prfToggle" aria-label={label}>
       <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onChange(e.target.checked)} />
       <i />
     </label>
@@ -74,22 +74,22 @@ function GamePicker({ onPick, setToast, taken }) {
   };
   const list = (programs || []).filter((program) => !taken.includes(program.process));
   return (
-    <span className="pfPicker" ref={ref}>
-      <button className="pfAddChip" onClick={() => setOpen((value) => !value)} disabled={detecting > 0}>
+    <span className="prfPicker" ref={ref}>
+      <button className="prfAddChip" onClick={() => setOpen((value) => !value)} disabled={detecting > 0}>
         {detecting ? `Troque para o jogo... ${detecting}` : <><Plus size={12} weight="bold" /> Jogo</>}
       </button>
       {open && (
-        <div className="pfPop">
-          <span className="pfPopTitle">Programas abertos agora</span>
-          {programs === null && <small className="pfPopHint">Procurando...</small>}
-          {programs && !list.length && <small className="pfPopHint">Nenhum programa aberto. Abra o jogo e tente de novo, ou use a opção abaixo.</small>}
+        <div className="prfPop">
+          <span className="prfPopTitle">Programas abertos agora</span>
+          {programs === null && <small className="prfPopHint">Procurando...</small>}
+          {programs && !list.length && <small className="prfPopHint">Nenhum programa aberto. Abra o jogo e tente de novo, ou use a opção abaixo.</small>}
           {list.map((program) => (
             <button key={program.process} onClick={() => { rememberProgramName(program.process, program.title); onPick(program.process); setOpen(false); }}>
               <b>{program.title || programLabel(program.process)}</b>
               <small>{program.process}</small>
             </button>
           ))}
-          <button className="pfPopDetect" onClick={detect}><Crosshair size={14} /> Detectar o jogo que eu abrir (5 s)</button>
+          <button className="prfPopDetect" onClick={detect}><Crosshair size={14} /> Detectar o jogo que eu abrir (5 s)</button>
         </div>
       )}
     </span>
@@ -113,15 +113,15 @@ function HotkeyField({ value, onChange }) {
     }
   };
   if (capturing) {
-    return <button className="pfKey capturing" autoFocus onKeyDown={capture} onBlur={() => setCapturing(false)}>Aperte as teclas...</button>;
+    return <button className="prfKey capturing" autoFocus onKeyDown={capture} onBlur={() => setCapturing(false)}>Aperte as teclas...</button>;
   }
   return value ? (
-    <span className="pfKeyWrap">
-      <button className="pfKey" onClick={() => setCapturing(true)} title="Trocar o atalho"><kbd>{value}</kbd></button>
-      <button className="pfKeyClear" onClick={() => onChange("")} aria-label="Remover atalho"><X size={11} weight="bold" /></button>
+    <span className="prfKeyWrap">
+      <button className="prfKey" onClick={() => setCapturing(true)} title="Trocar o atalho"><kbd>{value}</kbd></button>
+      <button className="prfKeyClear" onClick={() => onChange("")} aria-label="Remover atalho"><X size={11} weight="bold" /></button>
     </span>
   ) : (
-    <button className="pfAddChip" onClick={() => setCapturing(true)}><Plus size={12} weight="bold" /> Atalho</button>
+    <button className="prfAddChip" onClick={() => setCapturing(true)}><Plus size={12} weight="bold" /> Atalho</button>
   );
 }
 
@@ -130,13 +130,13 @@ function RenameModal({ profile, onSave, onClose }) {
   const [emoji, setEmoji] = useState(profile.emoji || EMOJIS[0]);
   return (
     <div className="modalOverlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modalContent pfRenameModal">
+      <div className="modalContent prfRenameModal">
         <h3>Nome e ícone</h3>
-        <div className="pfEmojis">
+        <div className="prfEmojis">
           {EMOJIS.map((item) => <button key={item} className={emoji === item ? "on" : ""} onClick={() => setEmoji(item)}>{item}</button>)}
         </div>
         <input autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onSave({ name, emoji }); }} />
-        <div className="pfModalBtns">
+        <div className="prfModalBtns">
           <button className="btn btn-ghost" onClick={onClose}>Cancelar</button>
           <button className="btn btn-primary" onClick={() => onSave({ name, emoji })}>Salvar</button>
         </div>
@@ -216,23 +216,23 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
   const anyGame = profiles.some((profile) => profile.processes?.length);
 
   return (
-    <div className="pfPage">
-      <header className="pfHead">
+    <div className="prfPage">
+      <header className="prfHead">
         <div>
           <h1>Perfis</h1>
           <p>Cada perfil guarda uma voz com todos os ajustes. Ligue um jogo a ele e a voz entra sozinha.</p>
         </div>
-        <div className="pfHeadBtns">
-          <button className="btn btn-ghost pfIconBtn" onClick={() => importRef.current?.click()} title="Importar perfis"><UploadSimple size={16} /></button>
-          <button className="btn btn-ghost pfIconBtn" onClick={exportProfiles} disabled={!profiles.length} title="Exportar perfis"><Export size={16} /></button>
+        <div className="prfHeadBtns">
+          <button className="btn btn-ghost prfIconBtn" onClick={() => importRef.current?.click()} title="Importar perfis"><UploadSimple size={16} /></button>
+          <button className="btn btn-ghost prfIconBtn" onClick={exportProfiles} disabled={!profiles.length} title="Exportar perfis"><Export size={16} /></button>
           <button className="btn btn-primary" onClick={() => setCreating((open) => !open)}><Plus size={14} weight="bold" /> Salvar a voz atual</button>
           <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={importProfiles} />
         </div>
       </header>
 
       {creating && (
-        <div className="pfCreate">
-          <div className="pfEmojis">
+        <div className="prfCreate">
+          <div className="prfEmojis">
             {EMOJIS.map((emoji) => (
               <button key={emoji} className={draft.emoji === emoji ? "on" : ""} onClick={() => setDraft({ ...draft, emoji })} aria-label={`Ícone ${emoji}`}>{emoji}</button>
             ))}
@@ -251,14 +251,14 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
       )}
 
       {profiles.length > 0 && (
-        <section className="pfAuto">
-          <div className="pfAutoRow">
+        <section className="prfAuto">
+          <div className="prfAutoRow">
             <GameController size={20} weight="duotone" />
             <span><b>Trocar sozinho pelo jogo</b><small>{anyGame ? "Quando o jogo de um perfil está na tela, o perfil entra sozinho." : "Use o \"+ Jogo\" num perfil para ligar um jogo a ele."}</small></span>
             <Toggle label="Trocar sozinho pelo jogo" checked={autoOn} onChange={(value) => run("/api/settings", { profileAutoSwitch: value })} />
           </div>
           {autoOn && (
-            <div className="pfAutoRow sub">
+            <div className="prfAutoRow sub">
               <ArrowsClockwise size={18} />
               <span><b>Voltar à voz de antes ao sair do jogo</b><small>Espera uns segundos, para não trocar num Alt+Tab rápido.</small></span>
               <Toggle label="Voltar ao sair do jogo" checked={settings.profileRestoreOnExit !== false} onChange={(value) => run("/api/settings", { profileRestoreOnExit: value })} />
@@ -268,28 +268,28 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
       )}
 
       {!profiles.length && !creating && (
-        <div className="pfEmpty">
+        <div className="prfEmpty">
           <UserSwitch size={34} weight="duotone" />
           <h3>Nenhum perfil ainda</h3>
           <p>Deixe a voz do jeito que quer (na aba Vozes ou no Voice Lab) e clique em <b>Salvar a voz atual</b>.</p>
         </div>
       )}
 
-      <div className="pfGrid">
+      <div className="prfGrid">
         {profiles.map((profile) => {
           const isActive = profile.id === activeId;
           const games = profile.processes || [];
           return (
-            <article key={profile.id} className={`pfCard ${isActive ? "active" : ""}`}>
-              <div className="pfTop">
-                <span className="pfEmoji">{profile.emoji}</span>
-                <span className="pfTitle">
+            <article key={profile.id} className={`prfCard ${isActive ? "active" : ""}`}>
+              <div className="prfTop">
+                <span className="prfEmoji">{profile.emoji}</span>
+                <span className="prfTitle">
                   <b>{profile.name}</b>
                   <small>{describeProfile(profile, voiceNames.get(profile.voiceId) || "Voz personalizada")}</small>
                 </span>
-                {isActive && <span className="pfBadge">Em uso</span>}
+                {isActive && <span className="prfBadge">Em uso</span>}
                 <button
-                  className="pfMore"
+                  className="prfMore"
                   aria-label={`Mais opções de ${profile.name}`}
                   onClick={(event) => {
                     const rect = event.currentTarget.getBoundingClientRect();
@@ -300,11 +300,11 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
                 </button>
               </div>
 
-              <div className="pfField">
-                <span className="pfLabel"><GameController size={14} /> Jogos</span>
-                <div className="pfChips">
+              <div className="prfField">
+                <span className="prfLabel"><GameController size={14} /> Jogos</span>
+                <div className="prfChips">
                   {games.map((exe) => (
-                    <span key={exe} className="pfChip" title={exe}>
+                    <span key={exe} className="prfChip" title={exe}>
                       {programLabel(exe)}
                       <button onClick={() => patch(profile, { processes: games.filter((item) => item !== exe) })} aria-label={`Tirar ${exe}`}><X size={10} weight="bold" /></button>
                     </span>
@@ -317,17 +317,17 @@ export function ProfilesPage({ state, call, setToast, customVoices = [] }) {
                 </div>
               </div>
 
-              <div className="pfField">
-                <span className="pfLabel"><Keyboard size={14} /> Atalho</span>
+              <div className="prfField">
+                <span className="prfLabel"><Keyboard size={14} /> Atalho</span>
                 <HotkeyField value={profile.hotkey} onChange={(hotkey) => patch(profile, { hotkey })} />
               </div>
 
-              <label className="pfCheck">
+              <label className="prfCheck">
                 <input type="checkbox" checked={Boolean(profile.applyDevices)} onChange={(event) => patch(profile, { applyDevices: event.target.checked })} />
                 Também trocar microfone e fone
               </label>
 
-              <div className="pfActions">
+              <div className="prfActions">
                 <button className={`btn ${isActive ? "btn-ghost" : "btn-primary"}`} disabled={isActive} onClick={() => run("/api/profiles/apply", { id: profile.id })}>
                   {isActive ? <><Check size={14} weight="bold" /> Em uso</> : "Usar agora"}
                 </button>

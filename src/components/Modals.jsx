@@ -1644,6 +1644,10 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.13.3": `### Versão 2.13.3
+
+- O título da página de Perfis não fica mais cortado embaixo da barra do topo (a página nova usava nomes de estilo iguais aos do cartão de perfil, que puxavam o título para cima).
+`,
   "v2.13.2": `### Versão 2.13.2
 
 - A janela do perfil (sua e dos amigos na sala) estava com uma moldura cinza a mais em volta do cartão. Voltou ao normal.

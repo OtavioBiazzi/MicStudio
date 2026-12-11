@@ -7,6 +7,7 @@ import {
 import { Slider, deviceName } from "../utils";
 import { buildReport } from "../audioChecks.js";
 import { useDetailMode, setDetailMode } from "../detailMode";
+import { PC_AUDIO_MODES } from "../pcAudio.js";
 
 export const colorPalettes = {
   purple: {
@@ -258,9 +259,9 @@ export function ConfigPage({
         localStorage.setItem("tts_default_rate", "0");
         localStorage.setItem("tts_default_pitch", "0");
       } else if (tab === "soundboard") {
-        await save({ allowMultipleSounds: false, onlinePlaybackRoute: "both", maxSoundVolume: "1.0", onlinePreviewVolume: "0.25", clipEnabled: false, clipDuration: "30", clipSource: "both", maxSoundboardStorage: 0, importDestinationMode: "ask", importDestinationTabs: ["Todos"], rememberLastImportTabs: true, autoOrganizeBySource: false });
+        await save({ pcAudioButtonMode: "toggle", pcAudioVolume: "1.0", allowMultipleSounds: false, onlinePlaybackRoute: "both", maxSoundVolume: "1.0", onlinePreviewVolume: "0.25", clipEnabled: false, clipDuration: "30", clipSource: "both", maxSoundboardStorage: 0, importDestinationMode: "ask", importDestinationTabs: ["Todos"], rememberLastImportTabs: true, autoOrganizeBySource: false });
       } else if (tab === "atalhos") {
-        await save({ shortcutMuteMic: "", shortcutToggleBypass: "", shortcutToggleSoundboard: "", shortcutToggleVoiceChanger: "", shortcutRecordVoice: "", shortcutRecordPC: "", shortcutRecordCombo: "", shortcutCommandGlitch: "Ctrl+Alt+G", shortcutClip: "", shortcutFocusTtsWidget: "", shortcutToggleScreenShare: "" });
+        await save({ shortcutMuteMic: "", shortcutToggleBypass: "", shortcutToggleSoundboard: "", shortcutToggleVoiceChanger: "", shortcutRecordVoice: "", shortcutRecordPC: "", shortcutRecordCombo: "", shortcutCommandGlitch: "Ctrl+Alt+G", shortcutClip: "", shortcutFocusTtsWidget: "", shortcutToggleScreenShare: "", shortcutPcAudio: "", pcAudioShortcutMode: "hold" });
       } else if (tab === "aparencia") {
         setAccentColor("purple");
         setCustomAccentColor(DEFAULT_CUSTOM_ACCENT);
@@ -518,6 +519,24 @@ export function ConfigPage({
               />
             </Section>
 
+            <Section icon={MusicNotes} title="Som do PC no microfone" desc="O botão “Som do PC” do soundboard manda o que toca no PC (jogo, vídeo, música) para o microfone. O Discord e o próprio VozLab ficam de fora, para não dar eco.">
+              <SelectRow
+                label="Botão do soundboard"
+                value={settings.pcAudioButtonMode === "hold" ? "hold" : "toggle"}
+                onChange={(v) => save({ pcAudioButtonMode: v })}
+                options={PC_AUDIO_MODES}
+              />
+              <SliderRow
+                label="Volume do som do PC no microfone"
+                value={Number(settings.pcAudioVolume ?? 1.0) * 100}
+                min={0}
+                max={200}
+                suffix="%"
+                onChange={(v) => save({ pcAudioVolume: String(v / 100) })}
+                desc="Só muda o que os outros ouvem (padrão: 100%)."
+              />
+            </Section>
+
             <Section icon={DownloadSimple} title="Ao importar ou baixar sons" desc="Escolha em qual aba os sons novos aparecem.">
               <SelectRow
                 label="Destino dos sons novos"
@@ -631,6 +650,15 @@ export function ConfigPage({
 
             <Section icon={MusicNotes} title="Sons com atalho" desc="Para dar um atalho a um som, abra o Soundboard, clique no som e grave a tecla no painel ao lado.">
               {hotkey("Parar todos os sons", "shortcutStopSounds")}
+              {hotkey("Som do PC no microfone", "shortcutPcAudio", "Vem sem tecla. Manda o som do PC para o microfone (sem o Discord e sem o VozLab).")}
+              {settings.shortcutPcAudio && (
+                <SelectRow
+                  label="Como a tecla do som do PC funciona"
+                  value={settings.pcAudioShortcutMode === "toggle" ? "toggle" : "hold"}
+                  onChange={(v) => save({ pcAudioShortcutMode: v })}
+                  options={[["hold", "Segurar a tecla para tocar"], ["toggle", "Apertar liga, apertar de novo desliga"]]}
+                />
+              )}
               {(state.sounds || []).filter((s) => s.shortcut).map((sound) => (
                 <Row key={sound.id} label={sound.name} desc={sound.category || "Soundboard"}>
                   <kbd className="cfg-kbd">{sound.shortcut}</kbd>

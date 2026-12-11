@@ -31,7 +31,8 @@ from .devices import (
 )
 from .engine import AudioEngine, EngineConfig
 from . import profiles as audio_profiles
-from .hotkeys import HoldTracker
+from .hotkeys import HoldTracker, normalize_hotkey_text
+from .pc_passthrough import PcAudioPassthrough
 from .processing import EffectsSettings
 from .recording import AppAudioRecorder, MultiDeviceRecorder, audiotap_path, query_record_devices
 from .soundboard import (
@@ -128,6 +129,11 @@ DEFAULT_APP_SETTINGS = {
     "shortcutFocusTtsWidget": "",
     "shortcutToggleScreenShare": "",
     "shortcutStopSounds": "",
+    # Som do PC no microfone: o botao do soundboard e a tecla (sem tecla por padrao) podem ser "segurar" ou "liga/desliga".
+    "pcAudioButtonMode": "toggle",
+    "shortcutPcAudio": "",
+    "pcAudioShortcutMode": "hold",
+    "pcAudioVolume": "1.0",
     # Perfis trocam sozinhos quando o jogo/programa ligado a eles fica em primeiro plano.
     "profileAutoSwitch": True,
     # Ao sair do jogo, volta para a voz que estava antes (alguns segundos depois, para nao trocar num Alt+Tab).
@@ -225,10 +231,14 @@ class AppState:
         self.device_recorder = MultiDeviceRecorder(self.library.base_dir / "pc_recordings")
         self.pc_recorder = self.device_recorder
         tap = audiotap_path()
+        electron_pid = int(os.environ.get("VOZLAB_ELECTRON_PID", "0") or 0)
         if tap is not None:
             # Grava o som dos apps (inclui o Discord em qualquer saida), sem o proprio VozLab.
-            electron_pid = int(os.environ.get("VOZLAB_ELECTRON_PID", "0") or 0)
             self.pc_recorder = AppAudioRecorder(self.library.base_dir / "pc_recordings", tap, exclude_pids=[os.getpid(), electron_pid])
+        # Som do PC no microfone: sem o Discord (eco da call) e sem o proprio VozLab.
+        self.pc_audio = PcAudioPassthrough(tap, exclude_pids=[os.getpid(), electron_pid])
+        self.pc_audio.set_volume(self.settings.get("pcAudioVolume", "1.0"))
+        self.engine.set_pc_feed(self.pc_audio)
         self.clipping_manager = AudioClippingManager(self)
         self.engine._clipping_manager = self.clipping_manager
         self.combo_recording = False
@@ -483,6 +493,7 @@ class AppState:
     def update_settings(self, patch: dict) -> None:
         patch = dict(patch or {})
         previous_time_glitch_hotkey = self.time_glitch_hotkey_signature()
+        previous_pc_hotkey = self.pc_audio_hotkey_signature()
         if "sampleRate" in patch and "audioSampleRate" not in patch:
             patch["audioSampleRate"] = patch["sampleRate"]
         if "bufferSize" in patch and "audioBufferSize" not in patch:
@@ -505,6 +516,11 @@ class AppState:
                     self.settings[key] = str(patch[key])
         self.save_app_settings()
         self.clipping_manager.update()
+        if "pcAudioVolume" in patch:
+            self.pc_audio.set_volume(self.settings.get("pcAudioVolume", "1.0"))
+        if self.pc_audio_hotkey_signature() != previous_pc_hotkey:
+            self.set_pc_audio(False)  # trocou a tecla/modo com o som ligado: nao deixa preso
+            self.register_hotkeys()
         if self.time_glitch_hotkey_signature() != previous_time_glitch_hotkey:
             self.refresh_time_glitch_hotkey()
         if audio_changed and was_running:
@@ -1119,6 +1135,17 @@ class AppState:
                 self.hotkey_handles.append(handle)
             except Exception as e:
                 print(f"Error registering hotkey {hotkey} for profile {profile['name']}: {e}")
+        pc_hotkey = normalize_hotkey_text((getattr(self, "settings", None) or {}).get("shortcutPcAudio", ""))
+        if pc_hotkey:
+            try:
+                handle = keyboard.add_hotkey(
+                    pc_hotkey,
+                    lambda combo=pc_hotkey: self._pc_audio_hotkey_pressed(combo),
+                    suppress=False,
+                )
+                self.hotkey_handles.append(handle)
+            except Exception as e:
+                print(f"Error registering PC audio hotkey {pc_hotkey}: {e}")
         self._ensure_key_hook()
         self.refresh_time_glitch_hotkey()
 
@@ -1153,6 +1180,20 @@ class AppState:
                 print("Atalho solto:", exc)
 
     def _on_hotkey_released(self, hotkey_id: str) -> None:
+        if hotkey_id == "pcaudio":
+            future = self._hotkey_futures.pop(hotkey_id, None)
+            if self.pc_audio_shortcut_mode() != "hold":
+                return
+
+            def release(*_args) -> None:
+                self.set_pc_audio(False)
+
+            # Soltou antes de terminar de ligar: desliga logo depois que ligar.
+            if future is not None and not future.done():
+                future.add_done_callback(release)
+            else:
+                release()
+            return
         if hotkey_id == "glitch":
             self.time_glitch_hotkey_down = False
             # So solta o glitch se ainda for a mesma configuracao/voz que foi registrada (callback velho nao pode parar uma voz nova).
@@ -1181,6 +1222,53 @@ class AppState:
             self._hotkey_futures[hotkey_id] = self.playback_executor.submit(self._play_sound_from_hotkey, item_id)
         except RuntimeError:
             self._hold.release(hotkey_id)  # o app esta fechando
+
+    # ---------------- som do PC no microfone ----------------
+
+    def pc_audio_snapshot(self) -> dict:
+        pc_audio = getattr(self, "pc_audio", None)
+        if pc_audio is None:
+            return {"available": False, "active": False, "sources": [], "error": "", "volume": 1.0}
+        return {**pc_audio.snapshot(), "volume": pc_audio.volume}
+
+    def pc_audio_shortcut_mode(self) -> str:
+        return "toggle" if str(self.settings.get("pcAudioShortcutMode", "hold")) == "toggle" else "hold"
+
+    def pc_audio_hotkey_signature(self) -> tuple:
+        return (normalize_hotkey_text(self.settings.get("shortcutPcAudio", "")), self.pc_audio_shortcut_mode())
+
+    def set_pc_audio(self, active: bool) -> bool:
+        """Liga/desliga o som do PC no microfone. Ligar tambem liga o audio, como tocar um som."""
+        if getattr(self, "pc_audio", None) is None:
+            if active:
+                raise RuntimeError("Som do PC no microfone indisponivel.")
+            return False
+        if not active:
+            return self.pc_audio.set_active(False)
+        if not self.engine.running:
+            with self.lock:
+                if not self.engine.running:
+                    self.start()
+        return self.pc_audio.set_active(True)
+
+    def _pc_audio_hotkey_pressed(self, hotkey: str) -> None:
+        if not self._hold.press("pcaudio", hotkey):
+            return  # repeticao automatica do teclado enquanto a tecla esta segurada
+        hold = self.pc_audio_shortcut_mode() == "hold"
+
+        def run() -> None:
+            try:
+                if hold:
+                    self.set_pc_audio(True)
+                else:
+                    self.set_pc_audio(not self.pc_audio.active)
+            except Exception as exc:
+                print("Atalho do som do PC:", exc, flush=True)
+
+        try:
+            self._hotkey_futures["pcaudio"] = self.playback_executor.submit(run)
+        except RuntimeError:
+            self._hold.release("pcaudio")  # o app esta fechando
 
     def _play_sound_from_hotkey(self, item_id: str) -> None:
         try:
@@ -1613,6 +1701,8 @@ class AppState:
             self.pc_recorder.stop(discard=True)
         self.combo_recording = False
         self.clipping_manager.stop_capture()
+        if getattr(self, "pc_audio", None) is not None:
+            self.pc_audio.close()
         self.stop()
 
         try:
@@ -2352,6 +2442,7 @@ class AppState:
             "youtubeStatus": self.youtube_status,
             "clipStats": self.clipping_manager.stats(),
             "virtualMode": self.virtual_mode_active,
+            "pcAudio": self.pc_audio_snapshot(),
             "controlsRevision": self.controls_revision,
             "controls": {
                 "voiceBypassed": self.voice_bypassed,
@@ -3322,6 +3413,13 @@ class Handler(BaseHTTPRequestHandler):
 
             wait_for_playback(STATE.playback_executor.submit(run_random))
             return playback_response()
+        if path == "/api/pc-audio":
+            # {"active": true/false} ou {"toggle": true}
+            if data.get("toggle"):
+                STATE.set_pc_audio(not STATE.pc_audio.active)
+            else:
+                STATE.set_pc_audio(bool(data.get("active", False)))
+            return None
         if path == "/api/sounds/stop":
             playback_id = str(data.get("playbackId") or "")
             if playback_id:

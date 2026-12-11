@@ -11,6 +11,7 @@ import { formatTime, formatLastUsed, filePathToUrl, copyTextToClipboard } from "
 import { AdvancedSoundEditorModal, YoutubeImportModal, TTSModal } from "./Modals";
 import { ContextMenu } from "./ContextMenu";
 import { LevelToggle, SoundLevelChoice } from "./LevelToggle";
+import { PcAudioButton } from "./PcAudioButton";
 import "./soundboard.css";
 
 // Card de som: memoizado. So re-renderiza quando o proprio som, o estado de tocar/favorito/ativo muda,
@@ -441,6 +442,8 @@ export function SoundboardPage({
           </button>
         )}
       </div>
+
+      <PcAudioButton state={state} call={call} setToast={setToast} />
 
       <div className="soundboardFilters">
       <div className="categoryPills" ref={pillsRef} aria-label="Abas do Soundboard">

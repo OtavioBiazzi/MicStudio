@@ -42,3 +42,13 @@
   .soundboardPage .soundCard { gap: 8px; }
   .soundboardPage .soundboardSidePanel .panelName { padding-right: 72px; }
 }
+/* Som do PC no microfone */
+.pcAudioBar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; padding: 8px 10px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.pcAudioBar::before { content: "Som do PC"; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); margin-right: 4px; }
+.pcAudioBtn { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--radius-sm); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; user-select: none; touch-action: none; border: 1px solid color-mix(in srgb, var(--text-secondary) 14%, transparent); background: var(--bg-card); color: var(--text-secondary); transition: var(--transition); }
+.pcAudioBtn:hover:not(:disabled) { background: var(--bg-card-hover); color: var(--text); }
+.pcAudioBtn.on { background: color-mix(in srgb, var(--green, #10B981) 16%, var(--bg-card)); border-color: var(--green, #10B981); color: var(--green, #10B981); }
+.pcAudioBtn:disabled { opacity: .5; cursor: not-allowed; }
+.pcAudioMode { padding: 7px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-input); color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+.pcAudioSources { font-size: 11px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.pcAudioSources.error { color: var(--danger); }

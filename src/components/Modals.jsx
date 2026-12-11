@@ -1644,6 +1644,12 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.14.2": `### Versão 2.14.2
+
+- **Salas não fica mais empurrada para baixo** em telas grandes (o título e as salas ficam no topo, também em "Entrando na sala...").
+- **Sem zoom acidental:** Ctrl + rodinha, Ctrl + e Ctrl − não ampliam mais a janela inteira (deixava tudo grande e cortado de lado). Se algo ampliar, o app volta para 100% sozinho.
+- A barra lateral e a área principal nunca ficam roladas para o lado.
+`,
   "v2.14.1": `### Versão 2.14.1
 
 - **Janela cortada/deslocada consertada:** com o VozLab maximizado num segundo monitor (tamanho ou escala diferente), a tela podia aparecer cortada de lado e empurrada para baixo. Agora o app se reencaixa sozinho.

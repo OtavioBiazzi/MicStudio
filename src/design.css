@@ -1883,7 +1883,7 @@ body.resizingSidebar, body.resizingSidebar * { cursor: col-resize !important; us
 .mainContent > .page.page-tela { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding-bottom: var(--space-5); } /* sem os 140px das paginas que rolam: a sala vai ate embaixo */
 .page.page-tela > * { flex: 1 1 auto; min-height: 0; }
 .page.page-tela .rmRoom { height: 100%; min-height: 0; }
-.page.page-tela > .ssPage { overflow-y: auto; }
+.page.page-tela > .ssPage { overflow-y: auto; align-content: start; } /* sem isso o grid esticava o cabecalho e empurrava a pagina para baixo */
 /* Painel da voz: mesma fonte do app (botoes nao herdam a fonte sozinhos) */
 .upVoiceInfo, .upUser, .upVoiceInfo *, .upUser * { font-family: var(--font); }
 .upVoiceText b, .upText b { font-size: 13px; font-weight: 700; letter-spacing: 0; }

@@ -628,6 +628,8 @@ function watchWindowLayout(win) {
         seen = await win.webContents.executeJavaScript("[innerWidth, innerHeight, document.scrollingElement ? document.scrollingElement.scrollLeft + document.scrollingElement.scrollTop : 0]", true);
       } catch { return; }
       if (!Array.isArray(seen)) return;
+      // O app nunca fica com zoom: se algo ampliou a pagina, volta para 100%.
+      if (Math.abs((win.webContents.getZoomFactor() || 1) - 1) > 0.01) win.webContents.setZoomFactor(1);
       const zoom = win.webContents.getZoomFactor() || 1;
       const [width, height] = win.getContentSize();
       const off = Math.abs(seen[0] * zoom - width) > 24 || Math.abs(seen[1] * zoom - height) > 24;
@@ -655,7 +657,37 @@ function watchWindowLayout(win) {
     screen.removeListener("display-added", onDisplay);
     screen.removeListener("display-removed", onDisplay);
   });
-  win.webContents.on("did-finish-load", check);
+  win.webContents.on("did-finish-load", () => {
+    win.webContents.setZoomFactor(1);
+    win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+    check();
+  });
+  // Ctrl + / Ctrl - / Ctrl 0 e Ctrl + rodinha: sem zoom na janela (deixava tudo grande e cortado).
+  win.webContents.on("before-input-event", (event, input) => {
+    if (input.type === "keyDown" && (input.control || input.meta) && ["+", "=", "-", "_", "0"].includes(input.key)) event.preventDefault();
+  });
+  win.webContents.on("zoom-changed", () => win.webContents.setZoomFactor(1));
+  // Diagnostico: se a pagina sair do lugar, anota as medidas em window-layout.log (pasta de dados do app).
+  const diag = setInterval(async () => {
+    if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
+    try {
+      const info = await win.webContents.executeJavaScript(`(() => {
+        const pick = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), e.scrollLeft, e.scrollTop]; };
+        const vv = window.visualViewport || {};
+        return { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, vv: [vv.scale, vv.offsetLeft, vv.offsetTop, vv.width, vv.height],
+          html: pick("html"), body: pick("body"), root: pick("#root"), frame: pick(".appFrame"), appBody: pick(".appBody"),
+          sidebar: pick(".sidebar"), main: pick(".mainContent"), page: (document.querySelector(".mainContent > .page") || {}).className || "",
+          sbVar: getComputedStyle(document.documentElement).getPropertyValue("--sidebar-width") };
+      })()`, true);
+      const sb = info.sidebar || [0, 0, 0];
+      const odd = sb[0] !== 0 || (sb[2] && sb[2] < 150) || (info.vv[0] && Math.abs(info.vv[0] - 1) > 0.01) ||
+        [info.html, info.body, info.root, info.frame, info.appBody].some((v) => v && (v[0] || v[4] || v[5]));
+      if (!odd) return;
+      const line = `${new Date().toISOString()} janela=${win.getContentSize().join("x")} max=${win.isMaximized()} zoom=${win.webContents.getZoomFactor()} ${JSON.stringify(info)}\n`;
+      require("fs").appendFile(path.join(app.getPath("userData"), "window-layout.log"), line, () => {});
+    } catch {}
+  }, 5000);
+  win.once("closed", () => clearInterval(diag));
 }
 
 function createWindow({ show = true, wake = false } = {}) {

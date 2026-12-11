@@ -2059,13 +2059,19 @@ const container = document.getElementById("root");
 // A moldura do app nunca rola: html/body/#root/.appFrame/.appBody tem overflow escondido, mas o navegador ainda
 // consegue "empurrar" eles (foco, tela cheia, troca de monitor) e o app aparecia cortado de lado ou deslocado.
 const FRAME_SELECTOR = "html, body, #root, .appFrame, .appBody";
+// A barra lateral e a area principal rolam so para baixo, nunca para o lado.
+const NO_SIDE_SCROLL = ".sidebar, .mainContent";
 document.addEventListener("scroll", (event) => {
   const target = event.target === document ? document.scrollingElement : event.target;
   if (target?.matches?.(FRAME_SELECTOR) && (target.scrollLeft || target.scrollTop)) {
     target.scrollLeft = 0;
     target.scrollTop = 0;
+  } else if (target?.matches?.(NO_SIDE_SCROLL) && target.scrollLeft) {
+    target.scrollLeft = 0;
   }
 }, true);
+// Ctrl + rodinha nunca da zoom na pagina inteira (os visualizadores tratam a rodinha deles).
+window.addEventListener("wheel", (event) => { if (event.ctrlKey) event.preventDefault(); }, { passive: false });
 
 const root = createRoot(container);
 if (isTtsWidget) {

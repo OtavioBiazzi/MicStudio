@@ -166,7 +166,9 @@ async function shrinkImage(file) {
 
 // Desenhos, textos e imagens em cima da tela (os mesmos que aparecem na tela de verdade de quem transmite).
 // No modo desenho, as suas imagens e textos podem ser arrastados (e a rodinha muda o tamanho da imagem).
-export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize }) {
+const RESIZE_CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+
+export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize, onResizeStart }) {
   const [box, setBox] = useState(null);
   const has = items.length > 0;
   useEffect(() => {
@@ -205,16 +207,23 @@ export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize
         const grab = mine ? (event) => { if (event.button === 0) { event.stopPropagation(); event.preventDefault(); onGrab(item, event); } } : undefined;
         if (item.kind === "image") {
           return (
-            <img
+            <span
               key={item.key}
               className={`rmDrawImage ${mine ? "mine" : ""}`}
-              src={item.src}
-              alt=""
-              draggable={false}
               style={{ ...style, width: `${item.w * 100}%`, height: `${item.h * 100}%` }}
               onMouseDown={grab}
               onWheel={mine ? (event) => onResize(item, event.deltaY < 0 ? 1.1 : 0.9) : undefined}
-            />
+            >
+              <img src={item.src} alt="" draggable={false} />
+              {/* Cantos para aumentar/diminuir arrastando, como uma janela */}
+              {mine && onResizeStart && RESIZE_CORNERS.map(([dx, dy]) => (
+                <i
+                  key={`${dx}${dy}`}
+                  className={`rmDrawHandle ${dy < 0 ? "t" : "b"}${dx < 0 ? "l" : "r"}`}
+                  onMouseDown={(event) => { if (event.button === 0) { event.stopPropagation(); event.preventDefault(); onResizeStart(item, dx, dy, event); } }}
+                />
+              ))}
+            </span>
           );
         }
         if (item.kind === "sticker") return <span key={item.key} className={`rmDrawSticker ${mine ? "mine" : ""}`} style={style} onMouseDown={grab}>{item.emoji}</span>;
@@ -1159,6 +1168,52 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     const h = Math.min(1, Math.max(0.03, item.h * (w / item.w)));
     sendDraw(member.id, { op: "move", id: item.key.slice(item.key.lastIndexOf(":") + 1), x: item.x, y: item.y, w, h });
   };
+  // Arrastar um canto da sua imagem: o canto oposto fica parado e a imagem cresce/encolhe sem deformar.
+  const startResize = (item, dx, dy, event) => {
+    const start = videoPointClamped(tileRef.current, event.clientX, event.clientY);
+    if (!start) return;
+    const { box } = start;
+    const id = item.key.slice(item.key.lastIndexOf(":") + 1);
+    const fixed = { x: item.x - (dx * item.w) / 2, y: item.y - (dy * item.h) / 2 };
+    const ratio = (item.w * box.width) / (item.h * box.height); // largura/altura em pixels
+    let next = { x: item.x, y: item.y, w: item.w, h: item.h };
+    let lastSent = 0;
+    let pendingTimer = null;
+    const flush = () => {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+      lastSent = Date.now();
+      sendDraw(member.id, { op: "move", id, ...next });
+    };
+    const keepAlive = setInterval(flush, 1000);
+    const move = (e) => {
+      const point = videoPointClamped(tileRef.current, e.clientX, e.clientY);
+      if (!point) return;
+      let widthPx = Math.max(Math.abs(point.x - fixed.x) * box.width, Math.abs(point.y - fixed.y) * box.height * ratio);
+      widthPx = Math.max(24, widthPx);
+      let w = widthPx / box.width;
+      let h = widthPx / ratio / box.height;
+      const fit = Math.min(1, 1 / w, 1 / h);
+      w = Math.max(0.02, w * fit);
+      h = Math.max(0.02, h * fit);
+      next = {
+        x: Math.min(1, Math.max(0, fixed.x + (dx * w) / 2)),
+        y: Math.min(1, Math.max(0, fixed.y + (dy * h) / 2)),
+        w,
+        h
+      };
+      if (Date.now() - lastSent > 33) flush();
+      else if (!pendingTimer) pendingTimer = setTimeout(flush, 33);
+    };
+    const up = () => {
+      clearInterval(keepAlive);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      flush();
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
   const placeImage = async (file) => {
     try {
       const { src, width, height } = await shrinkImage(file);
@@ -1313,7 +1368,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
           <button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); togglePreview(); }} title="A prévia some só aqui: quem assiste continua vendo a sua tela."><Eye size={15} /> Mostrar a prévia</button>
         </div>
       )}
-      {!hideVideo && <DrawLayer tileRef={tileRef} items={drawings} view={view} me={me} editable={drawMode} onGrab={grabItem} onResize={resizeItem} />}
+      {!hideVideo && <DrawLayer tileRef={tileRef} items={drawings} view={view} me={me} editable={drawMode} onGrab={grabItem} onResize={resizeItem} onResizeStart={startResize} />}
       {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} view={view} />}
       {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} sticker={sticker} onSticker={setSticker} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} />}
       {textDraft && (

@@ -1957,3 +1957,6 @@ body.resizingSidebar, body.resizingSidebar * { cursor: col-resize !important; us
 .helpRelease.upcoming { margin-bottom: 8px; border-color: var(--purple); }
 .helpReleaseHead.static { cursor: default; }
 .helpTag.new { background: var(--purple); color: var(--on-accent, #fff); }
+.helpCheck { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.helpCheck .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; }
+.helpCheck small { color: var(--text-muted); font-size: 12px; }

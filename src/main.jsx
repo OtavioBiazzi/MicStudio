@@ -374,7 +374,7 @@ function App() {
             if (result?.phase === "ready" || result?.phase === "downloading") {
               setUpdateAvailable(null);
               setPendingUpdate(null);
-              return;
+              return { status: result.phase, version: latestVersion };
             }
           }
           // Notas da versao: so quando vai mostrar a janela (uma consulta a API; se falhar, abre sem as notas).
@@ -390,14 +390,16 @@ function App() {
           // Sozinho, so o botao do topo fica verde; pelo botao "Procurar atualizacao" abre a janela na hora.
           if (manual) setUpdateAvailable(info);
           if (manual) setUpdateStatus(`Versão ${latestVersion} disponível.`);
-          return;
+          return { status: "available", version: latestVersion };
         }
       }
       setUpdateAvailable(null);
       setPendingUpdate(null);
       if (manual) setUpdateStatus("Você já está na versão mais recente.");
+      return { status: "latest", version: latestVersion };
     } catch (err) {
       console.error("Erro ao verificar atualizações:", err);
+      if (!manual) return { status: "error" };
       if (manual) setUpdateStatus("Não consegui verificar agora. Confira sua internet e tente de novo.");
     }
   };
@@ -1515,6 +1517,7 @@ function App() {
             onUpdate={() => (silentUpdate?.phase === "ready" ? window.micfudiddo?.installUpdateNow?.() : setUpdateAvailable(pendingUpdate))}
             audioProps={{ state, call, updateControls, setPage, setToast }}
             onCheckUpdate={() => checkForUpdates({ periodic: true })}
+            updateDownloading={silentUpdate?.phase === "downloading" ? silentUpdate : null}
           />
         )}
         {chooseMicOnCloseOpen && (
@@ -2053,6 +2056,17 @@ function TTSWidget() {
 const isTtsWidget = window.location.search.includes("widget=tts");
 
 const container = document.getElementById("root");
+// A moldura do app nunca rola: html/body/#root/.appFrame/.appBody tem overflow escondido, mas o navegador ainda
+// consegue "empurrar" eles (foco, tela cheia, troca de monitor) e o app aparecia cortado de lado ou deslocado.
+const FRAME_SELECTOR = "html, body, #root, .appFrame, .appBody";
+document.addEventListener("scroll", (event) => {
+  const target = event.target === document ? document.scrollingElement : event.target;
+  if (target?.matches?.(FRAME_SELECTOR) && (target.scrollLeft || target.scrollTop)) {
+    target.scrollLeft = 0;
+    target.scrollTop = 0;
+  }
+}, true);
+
 const root = createRoot(container);
 if (isTtsWidget) {
   // Override background colors of root elements to enable transparent window corners

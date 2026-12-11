@@ -1567,7 +1567,8 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
   const openImage = (attachment) => setViewer(gallery.indexOf(attachment));
 
   // ---------- anexos: vao para a bandeja e so saem no Enter (com a legenda) ----------
-  const addFiles = (files) => {
+  // asAudio: veio de "Áudio do PC" -> video vai so como audio (da para trocar na bandeja).
+  const addFiles = (files, { asAudio = false } = {}) => {
     const list = [...(files || [])];
     const accepted = [];
     for (const file of list) {
@@ -1578,7 +1579,8 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         file,
         kind,
-        video: type.startsWith("video/"),
+        video: type.startsWith("video/") || /\.(mp4|mkv|mov|webm|avi)$/i.test(file.name || ""),
+        asAudio: Boolean(asAudio),
         url: kind === "image" || type.startsWith("video/") ? URL.createObjectURL(file) : "",
         name: file.name || "arquivo"
       });
@@ -1795,14 +1797,14 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
           </button>
           {menu && (
             <div className="rmAttachMenu" onMouseLeave={() => setMenu(false)}>
-              <button type="button" onClick={() => { setMenu(false); fileRef.current?.click(); }}><ImageSquare size={16} /> Imagens</button>
+              <button type="button" onClick={() => { setMenu(false); fileRef.current?.click(); }}><ImageSquare size={16} /> Imagem ou vídeo</button>
               <button type="button" onClick={() => { setMenu(false); setSoundPicker(true); }}><MusicNotes size={16} /> Som do soundboard</button>
-              <button type="button" onClick={() => { setMenu(false); audioFileRef.current?.click(); }}><FileAudio size={16} /> Áudio ou vídeo do PC (até 5 min)</button>
+              <button type="button" onClick={() => { setMenu(false); audioFileRef.current?.click(); }}><FileAudio size={16} /> Áudio (de um áudio ou vídeo do PC)</button>
               <button type="button" onClick={() => { setMenu(false); setRecording(true); }}><Microphone size={16} /> Gravar mensagem de voz</button>
             </div>
           )}
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-          <input ref={audioFileRef} type="file" accept="audio/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+          <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+          <input ref={audioFileRef} type="file" accept="audio/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files, { asAudio: true }); e.target.value = ""; }} />
         </div>
         {recording ? (
           <VoiceRecorder

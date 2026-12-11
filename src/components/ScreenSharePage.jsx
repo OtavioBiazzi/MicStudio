@@ -818,12 +818,12 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
       {onPing && <button onClick={onPing}><Crosshair size={15} /> Apontar aqui</button>}
       {!own && (
         <button onClick={() => { setWatchQuality(member.id, quality === "low" ? "auto" : "low"); onClose(); }} title="Para conexão ruim: a imagem vem mais leve (menos resolução e dados) e trava menos.">
-          <Gauge size={15} /> {quality === "low" ? "Voltar à qualidade automática" : "Qualidade leve (conexão ruim)"}
+          <Gauge size={15} /> {quality === "low" ? "Qualidade automática" : "Qualidade leve"}
         </button>
       )}
       {own && (
         <button onClick={() => { setPingOverlayEnabled(!pingOverlayEnabled()); onClose(); }} title="Quando alguém apontar na sua tela, a marquinha aparece na sua tela de verdade (por cima do jogo). Funciona com tela inteira ou janela.">
-          <Crosshair size={15} /> Mostrar apontadas na minha tela {pingOverlayEnabled() && <Check size={14} weight="bold" className="rmMenuCheck" />}
+          <Crosshair size={15} /> Marcas na minha tela {pingOverlayEnabled() && <Check size={14} weight="bold" className="rmMenuCheck" />}
         </button>
       )}
       {own && <button onClick={onTogglePreview}>{previewHidden ? <Eye size={15} /> : <EyeSlash size={15} />} {previewHidden ? "Mostrar a prévia" : "Ocultar a prévia"}</button>}

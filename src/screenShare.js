@@ -1019,6 +1019,9 @@ export function sendPing(streamId, x, y, area = null) {
     clearTimeout(pendingAcks.get(streamId));
     pendingAcks.set(streamId, setTimeout(() => {
       pendingAcks.delete(streamId);
+      // Avisa da versao antiga so uma vez por pessoa (nao a cada marca).
+      if (oldVersionWarned.has(streamId)) return;
+      oldVersionWarned.add(streamId);
       const owner = memberById(streamId);
       showPingNotice(streamId, `Não deu para saber se a marca apareceu na tela de ${owner?.name || "quem transmite"}. Talvez a versão do VozLab dele esteja desatualizada.`);
     }, PING_ACK_MS));
@@ -1028,6 +1031,8 @@ export function sendPing(streamId, x, y, area = null) {
 
 const PING_ACK_MS = 4000;
 const pendingAcks = new Map();
+const oldVersionWarned = new Set();
+const lastFailNotice = new Map();
 let pingNoticeTimer = null;
 
 // Texto para quem apontou quando a marca nao apareceu na tela de verdade de quem transmite.
@@ -1056,6 +1061,10 @@ function pingAcked(from, data) {
     if (state.pingNotice?.stream === from) setState({ pingNotice: null });
     return;
   }
+  // O mesmo motivo repetido nao volta a aparecer por 1 minuto (nao fica avisando a cada marca).
+  const key = `${from}:${data.reason || ""}`;
+  if (Date.now() - (lastFailNotice.get(key) || 0) < 60000) return;
+  lastFailNotice.set(key, Date.now());
   const owner = memberById(from);
   showPingNotice(from, pingFailureText(String(data.reason || ""), owner?.name || "Quem transmite"));
 }
@@ -1075,18 +1084,20 @@ function addPing(from, data) {
   if (stream === state.me && from !== state.me) {
     // Na tela de verdade de quem transmite (por cima do jogo), se ele deixou ligado. Tela inteira ou janela.
     // Responde para quem apontou se apareceu ou nao (e por que), para ninguem ficar no escuro.
-    const ack = (result) => signal(from, { kind: "ping-ack", stream, ok: Boolean(result?.ok), reason: result?.reason || "" });
+    // A notificacao do Windows so vem quando a marca NAO apareceu na tela (se apareceu, ela ja avisa sozinha).
+    const ack = (result) => {
+      signal(from, { kind: "ping-ack", stream, ok: Boolean(result?.ok), reason: result?.reason || "" });
+      if (!result?.ok && at - lastPingNotice > 8000) {
+        lastPingNotice = at;
+        api()?.notify?.(notice(member, `${ping.name} ${size ? "marcou uma área" : "apontou"} na sua tela`, "Abra a sala para ver onde."));
+      }
+    };
     if (!pingOverlayEnabled()) ack({ ok: false, reason: "off" });
     else if (!api()?.pingOverlay || !state.share) ack({ ok: false, reason: "no-app" });
     else {
       Promise.resolve(api().pingOverlay({ sourceId: state.share.sourceId, x, y, ...size, name: ping.name, color: memberColor(member) }))
         .then((result) => ack(result === true ? { ok: true } : result))
         .catch(() => ack({ ok: false, reason: "error" }));
-    }
-    // E um aviso do Windows (no maximo um a cada 8 s).
-    if (at - lastPingNotice > 8000) {
-      lastPingNotice = at;
-      api()?.notify?.(notice(member, `${ping.name} ${size ? "marcou uma área" : "apontou"} na sua tela`, "Abra a sala para ver onde."));
     }
   }
 }

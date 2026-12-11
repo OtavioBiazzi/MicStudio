@@ -1644,6 +1644,11 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.15.1": `### Versão 2.15.1
+
+- **Menos avisos:** quem transmite só recebe a notificação do Windows quando a marca **não** apareceu na tela dele. E quem marca vê o aviso de "versão antiga" uma vez só, e o mesmo problema no máximo uma vez por minuto.
+- **Menu da tela em uma linha só:** "Qualidade leve", "Qualidade automática" e "Marcas na minha tela" (a explicação continua ao passar o mouse).
+`,
   "v2.15.0": `### Versão 2.15.0
 
 - **Marcar uma área na tela:** em uma transmissão, segure **Alt e arraste** (ou clique na mira e arraste) para desenhar um retângulo. Todo mundo que está assistindo vê, e quem transmite vê **na tela de verdade, por cima do jogo e dos outros apps**, por alguns segundos. Alt + clique continua sendo o "apontar".

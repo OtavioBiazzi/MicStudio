@@ -45,13 +45,15 @@ test("clear: a viewer clears their own, the sharer clears everything on their sc
   assert.deepEqual(sharerClear.map((item) => item.key), ["A:other"]);
 });
 
-test("images vanish 3 s after release, drawings after 20 s", () => {
+test("images and drawings vanish 5 s after the last change", () => {
   const items = [
     { key: "A:i", kind: "image", at: 0 },
-    { key: "A:s", kind: "stroke", at: 0 }
+    { key: "A:s", kind: "stroke", at: 1000 }
   ];
+  assert.equal(IMAGE_MS, 5000);
+  assert.deepEqual(expireDrawings(items, 4999).map((item) => item.key), ["A:i", "A:s"]);
   assert.deepEqual(expireDrawings(items, IMAGE_MS + 1).map((item) => item.key), ["A:s"]);
-  assert.deepEqual(expireDrawings(items, DRAW_MS + 1), []);
+  assert.deepEqual(expireDrawings(items, 1000 + DRAW_MS + 1), []);
 });
 
 test("simplifyPoints drops points that are too close but keeps the last one", () => {

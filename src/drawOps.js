@@ -3,7 +3,7 @@
 // Este arquivo so limpa/valida as operacoes e aplica na lista de itens (sem React, sem rede): da para testar sozinho.
 
 export const DRAW_MS = 5000; // desenho, texto, seta e figurinha somem 5 s depois da ultima mudanca (nao atrapalhar)
-export const IMAGE_MS = 3000; // imagem some 3 s depois de solta (arrastando, ela fica)
+export const IMAGE_MS = 5000; // imagem some 5 s depois de solta (arrastando, ela fica)
 export const LASER_MS = 1200; // o laser some logo que o mouse para
 export const STICKERS = ["😂", "🔥", "💀", "👀", "😱", "👍", "❤️", "🤡", "💯", "🎯"];
 

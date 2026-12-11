@@ -2718,6 +2718,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/sounds/export-mfsound",
                 "/api/sounds/import-mfsound",
                 "/api/sounds/chat-export",
+                "/api/chat/convert-file",
                 # A sintese de voz pode levar minutos em textos longos; nao pode travar o app inteiro.
                 "/api/tts/speak",
                 "/api/tts/save",
@@ -2826,6 +2827,19 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             result = chat_export(item.path, STATE.library.base_dir / "chat_cache", duration)
             return {"ok": True, "name": item.name, **result}
+        if path == "/api/chat/convert-file":
+            # Arquivo do PC (audio OU video) para o chat das salas: vira MP3 leve de ate 5 minutos.
+            source = str(data.get("path") or "")
+            # (os.path: mais abaixo nesta funcao ha "from pathlib import Path", que torna Path local aqui)
+            if not source or not os.path.isfile(source):
+                raise RuntimeError("Nao achei esse arquivo.")
+            duration = 0.0
+            try:
+                duration = float(audio_duration_seconds(source) or 0.0)
+            except Exception:
+                pass
+            result = chat_export(source, STATE.library.base_dir / "chat_cache", duration)
+            return {"ok": True, "name": os.path.splitext(os.path.basename(source))[0], **result}
         if path == "/api/sounds/export-mfsound":
             sound_id = str(data["id"])
             export_path = str(data["exportPath"])

@@ -70,7 +70,8 @@ export function UserPanel({
   profileImagePosition = 50,
   profileAvatarCrop,
   profileColor,
-  onOpenProfile
+  onOpenProfile,
+  onNormalVoice
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -113,6 +114,11 @@ export function UserPanel({
             <small>{mode === "on" ? "Voz ligada" : mode === "trouble" ? "Ligue de novo na chave" : "Ninguém ouve o efeito"}</small>
           </span>
         </button>
+        {mode === "on" && !clean && onNormalVoice && (
+          <button className="upNormal" onClick={onNormalVoice} title="Voltar para a voz normal (sem efeito)" aria-label="Voltar para a voz normal">
+            <ArrowCounterClockwise size={15} weight="bold" />
+          </button>
+        )}
         <label className="upToggle" title={voiceOn ? "Desligar a voz" : "Ligar a voz"}>
           <input type="checkbox" checked={voiceOn} onChange={toggleVoice} aria-label={voiceOn ? "Desligar a voz" : "Ligar a voz"} />
           <i />

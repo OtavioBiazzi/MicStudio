@@ -1644,6 +1644,17 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.13.4": `### Versão 2.13.4
+
+- **Voltar para a voz normal:** botão ↺ no cartão da voz quando uma voz com efeito está ligada.
+- **Barra lateral redimensionável:** arraste a borda (de 200 a 380 px). Fica salvo; dois cliques voltam ao padrão.
+- **Notificações mais bonitas:** aparecem como "VozLab" com o ícone, com quem mandou no título e a foto da pessoa.
+- **Apontar na tela de verdade:** quando alguém aponta na sua transmissão (tela inteira), a marquinha aparece por cima do jogo, sem aparecer para quem assiste. Desligue no botão direito na sua tela → "Mostrar apontadas na minha tela".
+- **Salas sem rolagem à toa:** a sala ocupa exatamente o espaço da janela.
+- **Vídeo no chat vira áudio:** o botão "Áudio ou vídeo do PC" aceita vídeos e converte para MP3 sozinho.
+- Os avisos rápidos do app (ex.: "Sons parados", erros) voltaram a aparecer.
+- O nome da voz no painel usa a mesma fonte do resto do app.
+`,
   "v2.13.3": `### Versão 2.13.3
 
 - O título da página de Perfis não fica mais cortado embaixo da barra do topo (a página nova usava nomes de estilo iguais aos do cartão de perfil, que puxavam o título para cima).

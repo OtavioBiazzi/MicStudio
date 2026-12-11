@@ -1864,3 +1864,27 @@ input[type=range] { touch-action: none; }
 .appTitlebar > .windowControls:only-child { margin-left: auto; }
 .prfEmpty svg { color: var(--text-muted); }
 .page { box-sizing: border-box; }
+.upNormal { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: none; border-radius: 7px; background: none; color: var(--text-muted); cursor: pointer; }
+.upNormal:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+/* Barra lateral redimensionavel (a janela estreita continua recolhendo para 60px) */
+:root { --sidebar-width: var(--sidebar-user-width, 248px); }
+@media (max-width: 900px) { :root { --sidebar-width: 60px; } .sbResizer { display: none; } }
+.sidebar { position: relative; }
+/* fica toda dentro da barra: o overflow-x hidden da .sidebar cortaria o que passar da borda */
+.sbResizer { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; z-index: 30; cursor: col-resize; }
+.sbResizer::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: transparent; transition: background .15s; }
+.sbResizer:hover::after, body.resizingSidebar .sbResizer::after { background: var(--purple); }
+body.resizingSidebar, body.resizingSidebar * { cursor: col-resize !important; user-select: none !important; }
+/* Salas: ocupa exatamente o espaco que sobra (sem conta fixa de altura), entao nunca rola a toa,
+   mesmo com a faixa de aviso no topo. As outras paginas continuam rolando normal. */
+.mainContent { display: flex; flex-direction: column; }
+.mainContent > .page { flex: 1 0 auto; }
+.mainContent > .page.page-tela { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding-bottom: var(--space-5); } /* sem os 140px das paginas que rolam: a sala vai ate embaixo */
+.page.page-tela > * { flex: 1 1 auto; min-height: 0; }
+.page.page-tela .rmRoom { height: 100%; min-height: 0; }
+.page.page-tela > .ssPage { overflow-y: auto; }
+/* Painel da voz: mesma fonte do app (botoes nao herdam a fonte sozinhos) */
+.upVoiceInfo, .upUser, .upVoiceInfo *, .upUser * { font-family: var(--font); }
+.upVoiceText b, .upText b { font-size: 13px; font-weight: 700; letter-spacing: 0; }
+.upVoiceText small, .upText small { font-size: 11px; font-weight: 500; }
+.toast { bottom: 20px; }

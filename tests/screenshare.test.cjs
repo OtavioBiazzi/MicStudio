@@ -440,3 +440,29 @@ test("chat: responder leva um resumo da original e cada um apaga so a propria me
     await hub.close({ announce: false });
   }
 });
+
+test("chat: cada um edita so a propria mensagem e quem entra depois ve a versao editada", async () => {
+  const { hub, port } = await openHub();
+  try {
+    const ana = await connect(port, { name: "Ana", clientId: "a" });
+    await ana.next("welcome");
+    const bruno = await connect(port, { name: "Bruno", clientId: "b" });
+    await bruno.next("welcome");
+    ana.send({ t: "chat", text: "oi" });
+    const original = (await bruno.next("chat")).message;
+
+    bruno.send({ t: "edit", id: original.id, text: "hackeado" });
+    await assert.rejects(ana.next("chatEdit", () => true, 300));
+
+    ana.send({ t: "edit", id: original.id, text: "oi gente" });
+    const edited = await bruno.next("chatEdit");
+    assert.deepEqual([edited.id, edited.text], [original.id, "oi gente"]);
+    const late = await connect(port, { name: "Caio", clientId: "c" });
+    const seen = (await late.next("welcome")).chat.find((m) => m.id === original.id);
+    assert.equal(seen.text, "oi gente");
+    assert.equal(seen.edited, true);
+    for (const client of [ana, bruno, late]) client.close();
+  } finally {
+    await hub.close({ announce: false });
+  }
+});

@@ -519,9 +519,10 @@ export function ConfigPage({
               />
             </Section>
 
-            <Section icon={MusicNotes} title="Som do PC no microfone" desc="O botão “Som do PC” do soundboard manda o que toca no PC (jogo, vídeo, música) para o microfone. O Discord e o próprio VozLab ficam de fora, para não dar eco.">
+            <Section icon={MusicNotes} title="Som do PC no microfone" desc="O botão “Som do PC no mic”, na barra Gravar do Soundboard, manda o que toca no PC (jogo, vídeo, música) para o microfone. O Discord e o próprio VozLab ficam de fora, para não dar eco.">
               <SelectRow
-                label="Botão do soundboard"
+                label="Botão “Som do PC no mic”"
+                desc="Fica na barra Gravar do Soundboard. Clicar liga e clicar de novo desliga, ou só toca enquanto você segura o botão."
                 value={settings.pcAudioButtonMode === "hold" ? "hold" : "toggle"}
                 onChange={(v) => save({ pcAudioButtonMode: v })}
                 options={PC_AUDIO_MODES}

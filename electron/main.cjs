@@ -1680,13 +1680,20 @@ ipcMain.handle("screen:notify", (_event, payload) => {
 
 // "Olha aqui" na tela de verdade de quem transmite (camada transparente que nao pega clique).
 let pingOverlay = null;
-ipcMain.handle("screen:ping-overlay", async (_event, options = {}) => {
+function getPingOverlay() {
   const { screen } = require("electron");
   pingOverlay ||= createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect: async (hwnd) => {
     const response = await fetch(`${API}/api/window/rect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hwnd }) });
     return response.ok ? response.json() : null;
   } });
-  try { return await pingOverlay.show(options || {}); } catch (_) { return { ok: false, reason: "error" }; }
+  return pingOverlay;
+}
+ipcMain.handle("screen:ping-overlay", async (_event, options = {}) => {
+  try { return await getPingOverlay().show(options || {}); } catch (_) { return { ok: false, reason: "error" }; }
+});
+// Desenhos, textos e imagens de quem assiste, na tela de verdade de quem transmite (mesma camada do apontar).
+ipcMain.handle("screen:draw-overlay", async (_event, options = {}) => {
+  try { return await getPingOverlay().draw(options || {}); } catch (_) { return { ok: false, reason: "error" }; }
 });
 
 app.on("second-instance", () => {

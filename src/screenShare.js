@@ -9,6 +9,7 @@
 // - Se o host sai, o mais antigo assume e todo mundo reconecta sozinho.
 
 import { useSyncExternalStore } from "react";
+import { applyDrawOp, cleanDrawOp, expireDrawings, drawTtl } from "./drawOps.js";
 
 // Qualidade igual a do Discord: resolucao + quadros por segundo.
 export const RESOLUTIONS = [
@@ -63,6 +64,7 @@ const lobbyState = {
   reconnecting: false,
   reactions: [],
   pings: [], // { id, stream, x, y, from, name, at } — "olha aqui" em cima de uma tela
+  drawings: [], // { key, stream, from, kind: stroke|text|image, ... , at } — desenhos/textos/imagens em cima de uma tela
   pingNotice: null, // { stream, text, at } — a apontada nao apareceu na tela de verdade de quem transmite (e por que)
   error: ""
 };
@@ -963,6 +965,7 @@ function handleSignal(from, data) {
   else if (data.kind === "busy") closeIncoming(from, data.reason || "Essa tela está cheia.");
   else if (data.kind === "ping") addPing(from, data);
   else if (data.kind === "ping-ack") pingAcked(from, data);
+  else if (data.kind === "draw") receiveDraw(from, data);
   else if (data.kind === "quality") {
     const peer = outgoing.get(from);
     if (peer) setPeerFloor(peer, data.mode === "low" ? LOW_QUALITY_LEVEL : 0);
@@ -1015,18 +1018,20 @@ export function sendPing(streamId, x, y, area = null) {
     if (member.id !== state.me) signal(member.id, { kind: "ping", stream: streamId, x: px, y: py, ...size });
   }
   // Quem transmite responde dizendo se a marca apareceu na tela dele. Sem resposta = versao antiga (ate a 2.14.2).
-  if (streamId !== state.me) {
-    clearTimeout(pendingAcks.get(streamId));
-    pendingAcks.set(streamId, setTimeout(() => {
-      pendingAcks.delete(streamId);
-      // Avisa da versao antiga so uma vez por pessoa (nao a cada marca).
-      if (oldVersionWarned.has(streamId)) return;
-      oldVersionWarned.add(streamId);
-      const owner = memberById(streamId);
-      showPingNotice(streamId, `Não deu para saber se a marca apareceu na tela de ${owner?.name || "quem transmite"}. Talvez a versão do VozLab dele esteja desatualizada.`);
-    }, PING_ACK_MS));
-  }
+  if (streamId !== state.me) expectPingAck(streamId);
   return true;
+}
+
+function expectPingAck(streamId) {
+  clearTimeout(pendingAcks.get(streamId));
+  pendingAcks.set(streamId, setTimeout(() => {
+    pendingAcks.delete(streamId);
+    // Avisa da versao antiga so uma vez por pessoa (nao a cada marca).
+    if (oldVersionWarned.has(streamId)) return;
+    oldVersionWarned.add(streamId);
+    const owner = memberById(streamId);
+    showPingNotice(streamId, `Não deu para saber se a marca apareceu na tela de ${owner?.name || "quem transmite"}. Talvez a versão do VozLab dele esteja desatualizada.`);
+  }, PING_ACK_MS));
 }
 
 const PING_ACK_MS = 4000;
@@ -1102,6 +1107,72 @@ function addPing(from, data) {
   }
 }
 
+// ---------- desenhar / escrever / imagem em cima de uma tela ----------
+let drawExpireTimer = null;
+function scheduleDrawExpire() {
+  clearTimeout(drawExpireTimer);
+  if (!state.drawings?.length) return;
+  const next = Math.min(...state.drawings.map((item) => item.at + drawTtl(item))) - Date.now();
+  drawExpireTimer = setTimeout(() => {
+    setState((current) => ({ drawings: expireDrawings(current.drawings) }));
+    scheduleDrawExpire();
+  }, Math.max(200, next + 50));
+}
+
+function applyDraw(stream, from, op) {
+  setState((current) => ({ drawings: applyDrawOp(current.drawings, { stream, from, op }) }));
+  scheduleDrawExpire();
+}
+
+// Manda uma operacao de desenho (op: stroke, text, image, move, remove, clear) para todo mundo da sala.
+export function sendDraw(streamId, rawOp) {
+  if (state.phase !== "room" || !streamId) return false;
+  const op = cleanDrawOp(rawOp);
+  if (!op) return false;
+  applyDraw(streamId, state.me, op);
+  if (streamId === state.me) showOnMyScreen(state.me, op); // quem transmite desenhando na propria tela
+  for (const member of state.members) {
+    if (member.id !== state.me) signal(member.id, { kind: "draw", stream: streamId, ...op });
+  }
+  // Na primeira coisa nova, espera a resposta de quem transmite (mesmo esquema do apontar).
+  if (streamId !== state.me && (op.op === "text" || op.op === "image" || (op.op === "stroke" && !drawAckAsked.has(op.id)))) {
+    drawAckAsked.add(op.id);
+    expectPingAck(streamId);
+  }
+  return true;
+}
+const drawAckAsked = new Set();
+
+function receiveDraw(from, data) {
+  const stream = String(data?.stream || "");
+  const op = cleanDrawOp(data);
+  if (!stream || !op || from === state.me) return;
+  applyDraw(stream, from, op);
+  if (stream !== state.me) return;
+  const result = showOnMyScreen(from, op);
+  if (op.op === "text" || op.op === "image" || (op.op === "stroke" && !drawAcked.has(`${from}:${op.id}`))) {
+    drawAcked.add(`${from}:${op.id}`);
+    Promise.resolve(result).then((value) => signal(from, { kind: "ping-ack", stream, ok: Boolean(value?.ok), reason: value?.reason || "" }));
+  }
+}
+const drawAcked = new Set();
+
+// Desenha na tela de verdade de quem transmite (camada por cima dos apps), se ele deixou ligado.
+function showOnMyScreen(from, op) {
+  if (!pingOverlayEnabled()) return { ok: false, reason: "off" };
+  if (!api()?.drawOverlay || !state.share) return { ok: false, reason: "no-app" };
+  const member = memberById(from);
+  const who = op.op === "clear" && from === state.me ? "*" : from; // quem transmite limpando = limpa tudo
+  return Promise.resolve(api().drawOverlay({ sourceId: state.share.sourceId, from: who, color: memberColor(member), op }))
+    .catch(() => ({ ok: false, reason: "error" }));
+}
+
+// Quem transmite: limpa tudo que desenharam na sua tela (no app de todo mundo e na sua tela de verdade).
+export function clearMyScreenDrawings() {
+  if (!state.share) return false;
+  return sendDraw(state.me, { op: "clear" });
+}
+
 // Mostrar as apontadas na tela de verdade (ligado por padrao; o menu da sua tela desliga).
 const PING_OVERLAY_KEY = "vozlab.pingOverlay";
 export function pingOverlayEnabled() {
@@ -1110,6 +1181,7 @@ export function pingOverlayEnabled() {
 export function setPingOverlayEnabled(on) {
   try { localStorage.setItem(PING_OVERLAY_KEY, on ? "on" : "off"); } catch {}
   setState({});
+  if (!on) api()?.drawOverlay?.({ hide: true }); // desligou: some na hora o que ja estava na tela
 }
 
 const MEMBER_COLORS = ["#7c5cff", "#ff6b9d", "#2ec4b6", "#ff9f1c", "#4d96ff", "#e056fd", "#6ab04c", "#f0932b"];
@@ -1588,7 +1660,8 @@ export async function stopShare({ silent = false, reason = "" } = {}) {
   for (const id of [...outgoing.keys()]) closeOutgoing(id, { notify: true });
   stopTapAudio();
   share.stream.getTracks().forEach((track) => track.stop());
-  setState({ share: null, watchers: [], ...(reason ? { error: reason } : {}) });
+  api()?.drawOverlay?.({ hide: true });
+  setState((current) => ({ share: null, watchers: [], drawings: (current.drawings || []).filter((item) => item.stream !== state.me), ...(reason ? { error: reason } : {}) }));
   if (!silent) announceShare();
 }
 

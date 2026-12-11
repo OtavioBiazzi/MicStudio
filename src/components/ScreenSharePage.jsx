@@ -6,7 +6,7 @@ import {
   Play, Stop, Check, DownloadSimple, MusicNotes, MagnifyingGlass, ImageSquare, PlusCircle, Microphone, FileAudio,
   PictureInPicture, UserCircle, Crosshair, Smiley, ChatCircleDots, Gauge, ArrowBendUpLeft, MagnifyingGlassMinus,
   MagnifyingGlassPlus, PencilSimple, CaretLeft, CaretRight,
-  Waveform
+  Waveform, PencilSimpleSlash, Eraser, TextT, Scribble
 } from "@phosphor-icons/react";
 import { ProfileCard, ProfilePhoto } from "./ProfileCard";
 import { ChatVideoPlayer } from "./ChatVideoPlayer";
@@ -17,8 +17,9 @@ import {
   saveHostPrefs, startShare, stopShare, watch, unwatch, setFocus, sendChat, setChatVisible, kickMember, readVolume,
   saveVolume, clearScreenShareError, installScreenShareBridge, REACTIONS, react, sendImage, sendSound, saveSoundToDisk,
   saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName,
-  pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat
+  pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat, sendDraw, clearMyScreenDrawings
 } from "../screenShare";
+import { simplifyPoints, MAX_IMAGE_CHARS } from "../drawOps.js";
 
 const RADMIN_URL = "https://www.radmin-vpn.com/br/";
 const AVATAR_COLORS = ["#7c5cff", "#ff6b9d", "#2ec4b6", "#ff9f1c", "#4d96ff", "#e056fd", "#6ab04c", "#f0932b"];
@@ -125,6 +126,105 @@ function PingLayer({ tileRef, pings, view }) {
           <em>{ping.name}</em>
         </span>
       ))}
+    </div>
+  );
+}
+
+// Ponto 0..1 da imagem, preso dentro dela (para desenhar ate a borda sem perder o traco).
+function videoPointClamped(tile, clientX, clientY) {
+  const box = videoContentBox(tile?.querySelector("video.rmVideo"));
+  if (!box) return null;
+  return {
+    x: Math.min(1, Math.max(0, (clientX - box.left) / box.width)),
+    y: Math.min(1, Math.max(0, (clientY - box.top) / box.height)),
+    box
+  };
+}
+
+let drawSeq = 0;
+function newDrawId() {
+  drawSeq += 1;
+  return `${Date.now().toString(36)}${drawSeq.toString(36)}`.slice(-16);
+}
+
+// Imagem do PC -> data URL pequena (no maximo 640 px e ~400 KB) para mandar pela sala.
+async function shrinkImage(file) {
+  const bitmap = await createImageBitmap(file);
+  let side = 640;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const src = canvas.toDataURL("image/webp", 0.82);
+    if (src.length <= MAX_IMAGE_CHARS && src.startsWith("data:image/webp")) return { src, width: canvas.width, height: canvas.height };
+    side = Math.round(side * 0.7);
+  }
+  throw new Error("Imagem grande demais.");
+}
+
+// Desenhos, textos e imagens em cima da tela (os mesmos que aparecem na tela de verdade de quem transmite).
+// No modo desenho, as suas imagens e textos podem ser arrastados (e a rodinha muda o tamanho da imagem).
+function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize }) {
+  const [box, setBox] = useState(null);
+  const has = items.length > 0;
+  useEffect(() => {
+    if (!has) return undefined;
+    const measure = () => {
+      const tile = tileRef.current;
+      const content = videoContentBox(tile?.querySelector("video.rmVideo"));
+      if (!tile || !content) { setBox(null); return; }
+      const tileRect = tile.getBoundingClientRect();
+      setBox({ left: content.left - tileRect.left, top: content.top - tileRect.top, width: content.width, height: content.height });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [has, tileRef, view]);
+  if (!has || !box) return null;
+  const strokes = items.filter((item) => item.kind === "stroke");
+  return (
+    <div className="rmDrawLayer" style={box}>
+      {strokes.length > 0 && (
+        <svg viewBox="0 0 1 1" preserveAspectRatio="none">
+          {strokes.map((item) => <polyline key={item.key} points={item.pts.join(" ")} stroke={avatarColor(item.from)} />)}
+        </svg>
+      )}
+      {items.filter((item) => item.kind !== "stroke").map((item) => {
+        const mine = editable && item.from === me;
+        const style = { left: `${item.x * 100}%`, top: `${item.y * 100}%`, "--c": avatarColor(item.from) };
+        const grab = mine ? (event) => { if (event.button === 0) { event.stopPropagation(); event.preventDefault(); onGrab(item, event); } } : undefined;
+        if (item.kind === "image") {
+          return (
+            <img
+              key={item.key}
+              className={`rmDrawImage ${mine ? "mine" : ""}`}
+              src={item.src}
+              alt=""
+              draggable={false}
+              style={{ ...style, width: `${item.w * 100}%`, height: `${item.h * 100}%` }}
+              onMouseDown={grab}
+              onWheel={mine ? (event) => onResize(item, event.deltaY < 0 ? 1.1 : 0.9) : undefined}
+            />
+          );
+        }
+        return <span key={item.key} className={`rmDrawText ${mine ? "mine" : ""}`} style={style} onMouseDown={grab}>{item.text}</span>;
+      })}
+    </div>
+  );
+}
+
+function DrawToolbar({ tool, onTool, onImage, onClear, onClose }) {
+  const fileRef = useRef(null);
+  return (
+    <div className="rmDrawBar" onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+      <button className={tool === "pen" ? "on" : ""} onClick={() => onTool("pen")} title="Caneta: arraste para desenhar"><Scribble size={16} /> Desenhar</button>
+      <button className={tool === "text" ? "on" : ""} onClick={() => onTool("text")} title="Texto: clique onde quer escrever"><TextT size={16} /> Texto</button>
+      <button onClick={() => fileRef.current?.click()} title="Imagem: escolha uma (ou Ctrl+V) e arraste para onde quiser. Some 3 s depois de soltar."><ImageSquare size={16} /> Imagem</button>
+      <button onClick={onClear} title="Apaga o que você colocou nesta tela"><Eraser size={16} /> Limpar</button>
+      <button className="close" onClick={onClose} title="Sair do modo desenho (Esc)"><X size={15} /></button>
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onImage(file); }} />
     </div>
   );
 }
@@ -783,7 +883,7 @@ function saveHideOwnPreview(hidden) {
   try { localStorage.setItem(OWN_PREVIEW_KEY, hidden ? "1" : "0"); } catch {}
 }
 
-function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTogglePreview, onPing, quality, autoLevel, onAutoLevel, zoomed, onResetZoom, onVolume, onMute, onFullscreen, onPopout, onProfile, onClose }) {
+function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTogglePreview, onPing, onClearDrawings, quality, autoLevel, onAutoLevel, zoomed, onResetZoom, onVolume, onMute, onFullscreen, onPopout, onProfile, onClose }) {
   const ref = useRef(null);
   useEffect(() => {
     const close = (event) => { if (!ref.current?.contains(event.target)) onClose(); };
@@ -816,6 +916,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
       {zoomed && <button onClick={onResetZoom}><MagnifyingGlassMinus size={15} /> Tirar o zoom</button>}
       {!own && live?.audio && <button onClick={onMute}>{muted ? <SpeakerSimpleHigh size={15} /> : <SpeakerSlash size={15} />} {muted ? "Ativar o som" : "Silenciar"}</button>}
       {onPing && <button onClick={onPing}><Crosshair size={15} /> Apontar aqui</button>}
+      {onClearDrawings && <button onClick={onClearDrawings} title={own ? "Apaga tudo que desenharam na sua tela" : "Apaga o que você desenhou nesta tela"}><Eraser size={15} /> Limpar desenhos</button>}
       {!own && (
         <button onClick={() => { setWatchQuality(member.id, quality === "low" ? "auto" : "low"); onClose(); }} title="Para conexão ruim: a imagem vem mais leve (menos resolução e dados) e trava menos.">
           <Gauge size={15} /> {quality === "low" ? "Qualidade automática" : "Qualidade leve"}
@@ -839,7 +940,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
   );
 }
 
-function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], pingNotice = "", audioSources = [], reduced = false, onOpenProfile }) {
+function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], drawings = [], me = "", pingNotice = "", audioSources = [], reduced = false, onOpenProfile }) {
   const tileRef = useRef(null);
   const volumeKey = member.clientId || member.id;
   const [volume, setVolume] = useState(() => readVolume(volumeKey));
@@ -848,6 +949,9 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   const [idle, setIdle] = useState(false);
   const [previewHidden, setPreviewHidden] = useState(() => own && readHideOwnPreview());
   const [pingMode, setPingMode] = useState(false);
+  const [drawMode, setDrawMode] = useState(false);
+  const [drawTool, setDrawTool] = useState("pen");
+  const [textDraft, setTextDraft] = useState(null); // { x, y, left, top } enquanto escreve
   const [selection, setSelection] = useState(null); // { left, top, width, height } em px dentro da tela, enquanto arrasta
   const markRef = useRef(null);
   const [autoLevel, setAutoLevel] = useState(() => !own && readAutoVolume(member.clientId || member.id));
@@ -887,6 +991,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     const onWheel = (event) => {
       if (!focused || !stream?.stream || (own && previewHidden)) return;
       event.preventDefault();
+      if (event.target?.closest?.(".rmDrawImage.mine")) return; // rodinha em cima da sua imagem muda o tamanho dela
       const rect = tile.getBoundingClientRect();
       const cx = event.clientX - rect.left;
       const cy = event.clientY - rect.top;
@@ -901,6 +1006,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focused, stream?.stream, own, previewHidden]);
   const startDrag = (event) => {
+    if (drawMode) { if (event.button === 0) startDraw(event); return; }
     if (event.button === 0 && (event.altKey || pingMode) && stream?.stream && !(own && previewHidden)) { startMark(event); return; }
     if (!zoomed || event.button !== 0 || event.altKey || pingMode) return;
     const start = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y, moved: false };
@@ -924,6 +1030,109 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     setAutoLevel(next);
     saveAutoVolume(member.clientId || member.id, next);
   };
+  // ---- modo desenho ----
+  const startDraw = (event) => {
+    if (!stream?.stream || (own && previewHidden)) return;
+    const point = videoPointClamped(tileRef.current, event.clientX, event.clientY);
+    if (!point) return;
+    event.preventDefault();
+    if (drawTool === "text") {
+      const tileRect = tileRef.current.getBoundingClientRect();
+      setTextDraft({ x: point.x, y: point.y, left: event.clientX - tileRect.left, top: event.clientY - tileRect.top });
+      return;
+    }
+    // Caneta: o traco vai sendo mandado enquanto desenha (quem transmite ve aparecendo ao vivo).
+    const id = newDrawId();
+    const pts = [point.x, point.y];
+    let lastSent = 0;
+    let pendingTimer = null;
+    const flush = () => {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+      lastSent = Date.now();
+      sendDraw(member.id, { op: "stroke", id, pts: simplifyPoints(pts) });
+    };
+    const move = (e) => {
+      const next = videoPointClamped(tileRef.current, e.clientX, e.clientY);
+      if (!next) return;
+      pts.push(next.x, next.y);
+      if (Date.now() - lastSent > 60) flush();
+      else if (!pendingTimer) pendingTimer = setTimeout(flush, 60);
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      if (pts.length === 2) pts.push(pts[0] + 0.001, pts[1] + 0.001); // um clique vira um pontinho
+      flush();
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  // Arrastar uma imagem/texto seu: cada movimento vai na hora (quem transmite ve andando, como uma janela).
+  const grabItem = (item, event) => {
+    const start = videoPointClamped(tileRef.current, event.clientX, event.clientY);
+    if (!start) return;
+    const id = item.key.slice(item.key.lastIndexOf(":") + 1);
+    const offset = { x: item.x - start.x, y: item.y - start.y };
+    let last = { x: item.x, y: item.y };
+    let lastSent = 0;
+    let pendingTimer = null;
+    const flush = () => {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+      lastSent = Date.now();
+      sendDraw(member.id, { op: "move", id, x: last.x, y: last.y });
+    };
+    // Segurando parado, a imagem nao pode sumir (os 3 s contam depois de soltar).
+    const keepAlive = setInterval(flush, 1000);
+    const move = (e) => {
+      const point = videoPointClamped(tileRef.current, e.clientX, e.clientY);
+      if (!point) return;
+      last = { x: Math.min(1, Math.max(0, point.x + offset.x)), y: Math.min(1, Math.max(0, point.y + offset.y)) };
+      if (Date.now() - lastSent > 33) flush();
+      else if (!pendingTimer) pendingTimer = setTimeout(flush, 33);
+    };
+    const up = () => {
+      clearInterval(keepAlive);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      flush();
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  const resizeItem = (item, factor) => {
+    const w = Math.min(1, Math.max(0.03, item.w * factor));
+    const h = Math.min(1, Math.max(0.03, item.h * (w / item.w)));
+    sendDraw(member.id, { op: "move", id: item.key.slice(item.key.lastIndexOf(":") + 1), x: item.x, y: item.y, w, h });
+  };
+  const placeImage = async (file) => {
+    try {
+      const { src, width, height } = await shrinkImage(file);
+      const video = tileRef.current?.querySelector("video.rmVideo");
+      const vw = video?.videoWidth || 16;
+      const vh = video?.videoHeight || 9;
+      const w = 0.25;
+      const h = Math.min(0.9, (w * vw * height) / width / vh);
+      sendDraw(member.id, { op: "image", id: newDrawId(), x: 0.5, y: 0.5, w: h === 0.9 ? (0.9 * vh * width) / height / vw : w, h, src });
+    } catch {}
+  };
+  const submitText = (text) => {
+    if (textDraft && text.trim()) sendDraw(member.id, { op: "text", id: newDrawId(), x: textDraft.x, y: textDraft.y, text });
+    setTextDraft(null);
+  };
+  const clearDrawings = () => (own ? clearMyScreenDrawings() : sendDraw(member.id, { op: "clear" }));
+  useEffect(() => {
+    if (!drawMode) return undefined;
+    const key = (event) => { if (event.key === "Escape" && !textDraft) setDrawMode(false); };
+    const paste = (event) => {
+      const file = [...(event.clipboardData?.files || [])].find((item) => item.type.startsWith("image/"));
+      if (file) { event.preventDefault(); placeImage(file); }
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("paste", paste);
+    return () => { window.removeEventListener("keydown", key); window.removeEventListener("paste", paste); };
+  }, [drawMode, textDraft]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!pingMode) return undefined;
     const key = (event) => { if (event.key === "Escape") setPingMode(false); };
@@ -1003,6 +1212,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     window.addEventListener("mouseup", up);
   };
   const clickTile = (event) => {
+    if (drawMode) return; // no modo desenho o clique e da caneta/texto
     if (markRef.current?.moved) return; // foi uma area marcada, nao um clique
     if (dragRef.current?.moved) return; // foi um arraste do zoom, nao um clique
     if ((event.altKey || pingMode) && mediaStream && !hideVideo) {
@@ -1014,7 +1224,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   return (
     <div
       ref={tileRef}
-      className={`rmTile ${focused ? "focused" : ""} ${idle && !menu ? "idle" : ""} ${pingMode ? "pinging" : ""} ${zoomed ? "zoomed" : ""}`}
+      className={`rmTile ${focused ? "focused" : ""} ${idle && !menu && !drawMode ? "idle" : ""} ${pingMode || drawMode ? "pinging" : ""} ${zoomed ? "zoomed" : ""}`}
       onClick={clickTile}
       onMouseDown={startDrag}
       onMouseMove={wake}
@@ -1043,7 +1253,22 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
           <button className="btn btn-ghost" onClick={(e) => { e.stopPropagation(); togglePreview(); }} title="A prévia some só aqui: quem assiste continua vendo a sua tela."><Eye size={15} /> Mostrar a prévia</button>
         </div>
       )}
+      {!hideVideo && <DrawLayer tileRef={tileRef} items={drawings} view={view} me={me} editable={drawMode} onGrab={grabItem} onResize={resizeItem} />}
       {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} view={view} />}
+      {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} />}
+      {textDraft && (
+        <input
+          className="rmDrawInput"
+          style={{ left: textDraft.left, top: textDraft.top }}
+          autoFocus
+          maxLength={120}
+          placeholder="Escreva e aperte Enter"
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") e.currentTarget.value = ""; if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
+          onBlur={(e) => submitText(e.currentTarget.value)}
+        />
+      )}
       {status === "connecting" && <div className="rmTileWait"><span className="ssSpinner" /> Abrindo a tela de {member.name}...</div>}
       {status === "reconnecting" && <div className="rmTileWait"><span className="ssSpinner" /> A conexão caiu. Reconectando com {member.name}...</div>}
       {status === "live" && stream?.unstable && <div className="rmTileUnstable"><WifiSlash size={14} /> Conexão instável...</div>}
@@ -1073,6 +1298,16 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
             {previewHidden ? <Eye size={17} /> : <EyeSlash size={17} />}
           </button>
         )}
+        {own && (
+          <button className={`ssIconBtn light ${pingOverlayEnabled() ? "" : "off"}`} onClick={() => setPingOverlayEnabled(!pingOverlayEnabled())} title={pingOverlayEnabled() ? "Desenhos e marcas de quem assiste aparecem na sua tela de verdade (por cima do jogo). Clique para desligar." : "Desenhos e marcas NÃO aparecem na sua tela de verdade. Clique para ligar."} aria-label="Desenhos na minha tela">
+            {pingOverlayEnabled() ? <PencilSimple size={17} /> : <PencilSimpleSlash size={17} />}
+          </button>
+        )}
+        {mediaStream && !hideVideo && (
+          <button className={`ssIconBtn light ${drawMode ? "on" : ""}`} onClick={() => { setDrawMode((value) => !value); setPingMode(false); setTextDraft(null); }} title="Desenhar, escrever ou colocar imagem na tela. Quem transmite vê na tela dele, por cima de tudo." aria-label="Desenhar na tela">
+            <Scribble size={17} />
+          </button>
+        )}
         {mediaStream && !hideVideo && (
           <button className={`ssIconBtn light ${pingMode ? "on" : ""}`} onClick={() => setPingMode((value) => !value)} title="Apontar na tela: clique para apontar ou arraste para marcar uma área. Todo mundo que está vendo vê (atalho: Alt + clique ou Alt + arrastar)" aria-label="Apontar na tela">
             <Crosshair size={17} />
@@ -1094,6 +1329,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
           previewHidden={previewHidden}
           onTogglePreview={() => { setMenu(null); togglePreview(); }}
           onPing={mediaStream && !hideVideo && videoPoint(tileRef.current, menu.x, menu.y) ? () => { pingAt(menu.x, menu.y); setMenu(null); } : null}
+          onClearDrawings={drawings.some((item) => own || item.from === me) ? () => { clearDrawings(); setMenu(null); } : null}
           quality={stream?.quality}
           autoLevel={autoLevel}
           onAutoLevel={() => { toggleAutoLevel(); setMenu(null); }}
@@ -1133,6 +1369,8 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
     viewerIds: tile.own ? share.watchers : tile.member.live?.viewers || [],
     members: share.members,
     pings: (share.pings || []).filter((ping) => ping.stream === tile.member.id),
+    drawings: (share.drawings || []).filter((item) => item.stream === tile.member.id),
+    me: share.me,
     pingNotice: share.pingNotice?.stream === tile.member.id ? share.pingNotice.text : "",
     audioSources: tile.own ? share.share?.audioSources || [] : [],
     reduced: tile.own ? Boolean(share.share?.reduced) : false,

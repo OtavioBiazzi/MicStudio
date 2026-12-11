@@ -12,12 +12,36 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .a{position:absolute;box-sizing:border-box;border:4px solid var(--c);border-radius:8px;background:color-mix(in srgb,var(--c) 14%,transparent);box-shadow:0 0 22px var(--c),inset 0 0 12px var(--c);animation:a 4.5s ease forwards}
 .a em{position:absolute;left:-4px;top:-32px;padding:4px 10px;border-radius:8px;background:var(--c);color:#fff;font:800 14px "Segoe UI",sans-serif;font-style:normal;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5)}
 @keyframes a{0%{opacity:0;transform:scale(1.05)}8%,85%{opacity:1;transform:none}100%{opacity:0}}
+svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
+polyline{fill:none;stroke-width:5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
+.t{position:absolute;transform:translate(-50%,-50%);padding:4px 10px;border-radius:8px;background:rgba(10,10,16,.72);border:2px solid var(--c);color:#fff;font:800 22px "Segoe UI",sans-serif;white-space:pre-wrap;max-width:40%;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.im{position:absolute;transform:translate(-50%,-50%);object-fit:contain;border-radius:6px;box-shadow:0 0 0 3px var(--c),0 6px 20px rgba(0,0,0,.6)}
+.fade{transition:opacity .6s;opacity:0}
 @keyframes r{from{transform:scale(.3);opacity:1}to{transform:scale(1.7);opacity:0}}
 @keyframes f{0%,80%{opacity:1}100%{opacity:0}}
 </style></head><body><script>
 window.showArea=function(x,y,w,h,name,color){var d=document.createElement("div");d.className="a";d.style.left=((x-w/2)*100)+"%";d.style.top=((y-h/2)*100)+"%";d.style.width=(w*100)+"%";d.style.height=(h*100)+"%";d.style.setProperty("--c",color||"#7c5cff");d.innerHTML="<em></em>";d.querySelector("em").textContent=name||"";if(y-h/2<0.04)d.querySelector("em").style.top="4px";document.body.appendChild(d);setTimeout(function(){d.remove()},4700)};
+var items={},svg=null,DRAW_MS=20000,IMAGE_MS=3000;
+function layer(){if(!svg){svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 1 1");svg.setAttribute("preserveAspectRatio","none");document.body.appendChild(svg)}return svg}
+function drop(k){var it=items[k];if(!it)return;clearTimeout(it.t);it.el.remove();delete items[k]}
+function touch(k){var it=items[k];if(!it)return;clearTimeout(it.t);it.t=setTimeout(function(){it.el.classList.add("fade");setTimeout(function(){if(items[k]===it)drop(k)},700)},it.kind==="image"?IMAGE_MS:DRAW_MS)}
+function place(el,x,y,w,h){el.style.left=(x*100)+"%";el.style.top=(y*100)+"%";if(w){el.style.width=(w*100)+"%";el.style.height=(h*100)+"%"}}
+window.hideAll=function(){Object.keys(items).forEach(drop);document.querySelectorAll(".p,.a").forEach(function(e){e.remove()})};
+window.drawOp=function(from,color,op){var k=from+":"+(op.id||"");color=color||"#7c5cff";
+if(op.op==="clear"){Object.keys(items).forEach(function(key){if(from==="*"||key.indexOf(from+":")===0)drop(key)});return}
+if(op.op==="remove"){drop(k);return}
+var it=items[k];
+if(op.op==="move"){if(it&&it.kind!=="stroke"){place(it.el,op.x,op.y,it.kind==="image"?op.w||0:0,op.h||0);touch(k)}return}
+if(it&&it.kind!==op.op)drop(k),it=null;
+if(op.op==="stroke"){if(!it){var pl=document.createElementNS("http://www.w3.org/2000/svg","polyline");pl.setAttribute("stroke",color);layer().appendChild(pl);it=items[k]={el:pl,kind:"stroke"}}it.el.setAttribute("points",op.pts.join(" "))}
+else if(op.op==="text"){if(!it){var d=document.createElement("div");d.className="t";d.style.setProperty("--c",color);document.body.appendChild(d);it=items[k]={el:d,kind:"text"}}it.el.textContent=op.text;place(it.el,op.x,op.y)}
+else if(op.op==="image"){if(!it){var im=document.createElement("img");im.className="im";im.style.setProperty("--c",color);document.body.appendChild(im);it=items[k]={el:im,kind:"image"}}if(it.el.getAttribute("src")!==op.src)it.el.setAttribute("src",op.src);place(it.el,op.x,op.y,op.w,op.h)}
+else return;
+it.el.classList.remove("fade");touch(k)};
 window.showPing=function(x,y,name,color){var d=document.createElement("div");d.className="p";d.style.left=(x*100)+"%";d.style.top=(y*100)+"%";d.style.setProperty("--c",color||"#7c5cff");d.innerHTML="<i></i><i></i><em></em>";d.querySelector("em").textContent=name||"";document.body.appendChild(d);setTimeout(function(){d.remove()},2700)};
 </script></body></html>`;
+
+const DRAW_HIDE_MS = 21500; // um pouco mais que os 20 s que cada desenho fica
 
 function clamp01(value) {
   const number = Number(value);
@@ -135,13 +159,47 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
     return { ok: true };
   }
 
+  // Desenho/texto/imagem de alguem na tela. op ja vem limpo do app (cleanDrawOp); aqui so confere o basico de novo.
+  let lastBounds = null;
+  let lastBoundsAt = 0;
+  async function draw({ sourceId, from, color, op, hide } = {}) {
+    if (hide) {
+      if (win && !win.isDestroyed()) { win.webContents.executeJavaScript("hideAll()").catch(() => {}); win.hide(); }
+      clearTimeout(hideTimer);
+      hideAt = 0;
+      return { ok: true };
+    }
+    if (!op || typeof op !== "object" || !/^(stroke|text|image|move|remove|clear)$/.test(String(op.op))) return { ok: false, reason: "bad-op" };
+    if (op.op === "image" && !/^data:image\/(png|jpeg|webp|gif);base64,/.test(String(op.src || ""))) return { ok: false, reason: "bad-op" };
+    // Mover acontece varias vezes por segundo: reaproveita onde a camada esta (1 s) em vez de perguntar de novo.
+    let bounds = lastBounds;
+    if (!bounds || !win || win.isDestroyed() || Date.now() - lastBoundsAt > 1000 || !/^(move|stroke)$/.test(op.op)) {
+      const target = await boundsForSource(sourceId);
+      if (!target.bounds) return { ok: false, reason: target.reason };
+      bounds = target.bounds;
+      lastBounds = bounds;
+      lastBoundsAt = Date.now();
+    }
+    const overlay = ensureWindow(bounds);
+    const tint = /^#[0-9a-f]{3,8}$/i.test(color || "") ? color : "#7c5cff";
+    const call = `drawOp(${JSON.stringify(String(from || "").slice(0, 64))}, ${JSON.stringify(tint)}, ${JSON.stringify(op)})`;
+    const run = () => overlay.webContents.executeJavaScript(call).catch(() => {});
+    if (overlay.webContents.isLoading()) overlay.webContents.once("did-finish-load", run);
+    else run();
+    overlay.showInactive();
+    clearTimeout(hideTimer);
+    hideAt = Math.max(hideAt, Date.now() + DRAW_HIDE_MS);
+    hideTimer = setTimeout(() => { hideAt = 0; if (win && !win.isDestroyed()) win.hide(); }, hideAt - Date.now());
+    return { ok: true };
+  }
+
   function destroy() {
     clearTimeout(hideTimer);
     if (win && !win.isDestroyed()) win.destroy();
     win = null;
   }
 
-  return { show, destroy };
+  return { show, draw, destroy };
 }
 
 module.exports = { createPingOverlay, excludeFromCapture, hwndFromSourceId, OVERLAY_HTML };

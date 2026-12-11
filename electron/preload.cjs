@@ -76,6 +76,7 @@ contextBridge.exposeInMainWorld("micfudiddo", {
     takeCommand: () => ipcRenderer.invoke("screen:take-command"),
     notify: (body) => ipcRenderer.invoke("screen:notify", body),
     pingOverlay: (options) => ipcRenderer.invoke("screen:ping-overlay", options),
+    drawOverlay: (options) => ipcRenderer.invoke("screen:draw-overlay", options),
     saveSound: (payload) => ipcRenderer.invoke("screen:save-sound", payload),
     saveImage: (payload) => ipcRenderer.invoke("screen:save-image", payload),
     audioStart: (options) => ipcRenderer.invoke("screen:audio-start", options),

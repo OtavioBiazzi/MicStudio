@@ -1644,6 +1644,13 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.14.1": `### Versão 2.14.1
+
+- **Janela cortada/deslocada consertada:** com o VozLab maximizado num segundo monitor (tamanho ou escala diferente), a tela podia aparecer cortada de lado e empurrada para baixo. Agora o app se reencaixa sozinho.
+- **Sem janelas pretas de terminal** piscando ao baixar sons, baixar do YouTube ou converter áudio/vídeo.
+- **Chat:** o "+" agora tem **Imagem ou vídeo** (manda o vídeo de verdade) e **Áudio** (se escolher um vídeo, vai só o áudio dele).
+- **Novidades:** botão **Procurar atualização**, sem precisar reiniciar o app, e mostra o download da versão nova em andamento (%).
+`,
   "v2.14.0": `### Versão 2.14.0
 
 **Chat da sala no estilo do Discord**

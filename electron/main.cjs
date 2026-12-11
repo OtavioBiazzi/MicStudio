@@ -613,6 +613,51 @@ async function quitAppFully() {
   app.quit();
 }
 
+// Janela sem borda maximizada num monitor com tamanho/escala diferente (ex.: segundo monitor) as vezes fica com o
+// desenho "fora do lugar": a pagina pensa que a janela tem outro tamanho e aparece cortada/empurrada.
+// Depois de maximizar, mover ou trocar de monitor, confere o tamanho que a pagina ve; se nao bate, reencaixa.
+function watchWindowLayout(win) {
+  let timer = null;
+  let lastFix = 0;
+  const check = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!win || win.isDestroyed() || win.isMinimized() || !win.isVisible()) return;
+      let seen = null;
+      try {
+        seen = await win.webContents.executeJavaScript("[innerWidth, innerHeight, document.scrollingElement ? document.scrollingElement.scrollLeft + document.scrollingElement.scrollTop : 0]", true);
+      } catch { return; }
+      if (!Array.isArray(seen)) return;
+      const zoom = win.webContents.getZoomFactor() || 1;
+      const [width, height] = win.getContentSize();
+      const off = Math.abs(seen[0] * zoom - width) > 24 || Math.abs(seen[1] * zoom - height) > 24;
+      if (!off || Date.now() - lastFix < 4000) return;
+      lastFix = Date.now();
+      console.log(`[janela] reencaixando: pagina ${seen[0]}x${seen[1]} x janela ${width}x${height}`);
+      if (win.isMaximized()) {
+        win.unmaximize();
+        setTimeout(() => { if (!win.isDestroyed()) win.maximize(); }, 60);
+      } else {
+        const bounds = win.getBounds();
+        win.setBounds({ ...bounds, width: bounds.width + 1 });
+        setTimeout(() => { if (!win.isDestroyed()) win.setBounds(bounds); }, 60);
+      }
+    }, 400);
+  };
+  for (const name of ["maximize", "unmaximize", "moved", "resized", "restore", "show", "leave-full-screen", "leave-html-full-screen"]) win.on(name, check);
+  const { screen } = require("electron");
+  const onDisplay = () => check();
+  screen.on("display-metrics-changed", onDisplay);
+  screen.on("display-added", onDisplay);
+  screen.on("display-removed", onDisplay);
+  win.once("closed", () => {
+    screen.removeListener("display-metrics-changed", onDisplay);
+    screen.removeListener("display-added", onDisplay);
+    screen.removeListener("display-removed", onDisplay);
+  });
+  win.webContents.on("did-finish-load", check);
+}
+
 function createWindow({ show = true, wake = false } = {}) {
   mainWindow = new BrowserWindow({
     show,
@@ -659,6 +704,7 @@ function createWindow({ show = true, wake = false } = {}) {
     child.on("closed", () => { if (popoutWindows.get(name) === child) popoutWindows.delete(name); });
   });
   mainWindow.setMenuBarVisibility(false);
+  watchWindowLayout(mainWindow);
   mainWindow.webContents.on("console-message", (event, level, message, line, sourceId) => {
     console.log(`[RENDERER CONSOLE] ${message} (${sourceId}:${line})`);
   });

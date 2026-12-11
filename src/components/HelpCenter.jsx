@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Sparkle, Wrench, BookOpen, X, DownloadSimple, CaretDown } from "@phosphor-icons/react";
+import { Sparkle, Wrench, BookOpen, X, DownloadSimple, CaretDown, ArrowClockwise } from "@phosphor-icons/react";
 import { LOCAL_CHANGELOGS } from "./Modals";
 import { AudioAssistantPanel } from "./AudioAssistant";
 import { VB_CABLE_URL } from "../audioChecks.js";
@@ -41,10 +41,28 @@ function useRemoteNotes(version) {
   return notes;
 }
 
-function News({ appVersion, updateReady, updateVersion, onUpdate, onCheck }) {
+function News({ appVersion, updateReady, updateVersion, onUpdate, onCheck, downloading }) {
   // Abriu Novidades: confere na hora se saiu versao nova (sem esperar reabrir o app).
-  useEffect(() => { onCheck?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const remoteNotes = useRemoteNotes(updateReady ? updateVersion : "");
+  const [checking, setChecking] = useState(false);
+  const [checkResult, setCheckResult] = useState("");
+  const runCheck = async (show) => {
+    setChecking(true);
+    try {
+      const result = await onCheck?.();
+      if (!show) return;
+      const status = result?.status;
+      setCheckResult(
+        status === "latest" ? "Você já está na versão mais recente."
+          : status === "downloading" ? `Achei a ${result.version}: baixando agora.`
+            : status === "ready" || status === "available" ? `A ${result.version} está pronta para instalar.`
+              : "Não consegui procurar agora. Veja sua internet e tente de novo."
+      );
+    } finally {
+      setChecking(false);
+    }
+  };
+  useEffect(() => { runCheck(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const remoteNotes = useRemoteNotes(updateReady ? updateVersion : downloading?.version || "");
   const versions = useMemo(() => Object.keys(LOCAL_CHANGELOGS).sort(compareVersions), []);
   const [openCount, setOpenCount] = useState(3);
   const [expanded, setExpanded] = useState(() => new Set(versions.slice(0, 1)));
@@ -59,6 +77,12 @@ function News({ appVersion, updateReady, updateVersion, onUpdate, onCheck }) {
       <header className="helpHead">
         <h2>Novidades</h2>
         <p>O que mudou em cada versão do VozLab.</p>
+        <div className="helpCheck">
+          <button className="btn btn-ghost" onClick={() => runCheck(true)} disabled={checking}>
+            {checking ? <span className="ssSpinner tiny" /> : <ArrowClockwise size={15} weight="bold" />} {checking ? "Procurando..." : "Procurar atualização"}
+          </button>
+          {checkResult && !checking && <small>{checkResult}</small>}
+        </div>
       </header>
       {updateReady && (
         <div className="helpUpdate">
@@ -66,10 +90,16 @@ function News({ appVersion, updateReady, updateVersion, onUpdate, onCheck }) {
           <button className="btn btn-primary" onClick={onUpdate}><DownloadSimple size={15} weight="bold" /> Atualizar agora</button>
         </div>
       )}
-      {updateReady && remoteNotes && (
+      {!updateReady && downloading && (
+        <div className="helpUpdate">
+          <span><b>Baixando a versão v{String(downloading.version).replace(/^v/, "")}… {Math.round((downloading.progress || 0) * 100)}%</b><small>Pode continuar usando o app; quando terminar aparece o botão para atualizar.</small></span>
+          <span className="ssSpinner tiny" />
+        </div>
+      )}
+      {(updateReady || downloading) && remoteNotes && (
         <article className="helpRelease open upcoming">
           <div className="helpReleaseHead static">
-            <b>{String(updateVersion).replace(/^v/, "Versão ")}</b>
+            <b>{String(updateReady ? updateVersion : downloading?.version || "").replace(/^v?/, "Versão ")}</b>
             <span className="helpTag new">Nova (ainda não instalada)</span>
           </div>
           <div className="helpReleaseBody changelog-markdown">{renderMarkdown(remoteNotes)}</div>
@@ -167,6 +197,7 @@ export function HelpCenter({
   updateVersion = "",
   onUpdate,
   onCheckUpdate,
+  updateDownloading,
   audioProps
 }) {
   const [guideSection, setGuideSection] = useState("first");
@@ -196,7 +227,7 @@ export function HelpCenter({
         </nav>
         <section className="helpBody">
           <button className="helpClose" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
-          {tab === "novidades" && <News appVersion={appVersion} updateReady={updateReady} updateVersion={updateVersion} onUpdate={onUpdate} onCheck={onCheckUpdate} />}
+          {tab === "novidades" && <News appVersion={appVersion} updateReady={updateReady} updateVersion={updateVersion} onUpdate={onUpdate} onCheck={onCheckUpdate} downloading={updateDownloading} />}
           {tab === "audio" && (
             <>
               <header className="helpHead">

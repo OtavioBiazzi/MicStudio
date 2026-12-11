@@ -805,7 +805,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
         </button>
       )}
       {own && (
-        <button onClick={() => { setPingOverlayEnabled(!pingOverlayEnabled()); onClose(); }} title="Quando alguém apontar na sua tela, a marquinha aparece na sua tela de verdade (por cima do jogo). Só funciona compartilhando a tela inteira.">
+        <button onClick={() => { setPingOverlayEnabled(!pingOverlayEnabled()); onClose(); }} title="Quando alguém apontar na sua tela, a marquinha aparece na sua tela de verdade (por cima do jogo). Funciona com tela inteira ou janela.">
           <Crosshair size={15} /> Mostrar apontadas na minha tela {pingOverlayEnabled() && <Check size={14} weight="bold" className="rmMenuCheck" />}
         </button>
       )}
@@ -822,7 +822,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
   );
 }
 
-function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], audioSources = [], reduced = false, onOpenProfile }) {
+function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], pingNotice = "", audioSources = [], reduced = false, onOpenProfile }) {
   const tileRef = useRef(null);
   const volumeKey = member.clientId || member.id;
   const [volume, setVolume] = useState(() => readVolume(volumeKey));
@@ -996,6 +996,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       {status === "reconnecting" && <div className="rmTileWait"><span className="ssSpinner" /> A conexão caiu. Reconectando com {member.name}...</div>}
       {status === "live" && stream?.unstable && <div className="rmTileUnstable"><WifiSlash size={14} /> Conexão instável...</div>}
       {pingMode && <div className="rmPingHint">Clique onde você quer apontar <small>(Esc cancela)</small></div>}
+      {!pingMode && pingNotice && <div className="rmPingHint warn">{pingNotice}</div>}
       {status === "error" && <div className="rmTileWait error">{stream.error}</div>}
       <div className="rmTileBar" onClick={(e) => e.stopPropagation()}>
         <span className="rmTileName">
@@ -1079,6 +1080,7 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
     viewerIds: tile.own ? share.watchers : tile.member.live?.viewers || [],
     members: share.members,
     pings: (share.pings || []).filter((ping) => ping.stream === tile.member.id),
+    pingNotice: share.pingNotice?.stream === tile.member.id ? share.pingNotice.text : "",
     audioSources: tile.own ? share.share?.audioSources || [] : [],
     reduced: tile.own ? Boolean(share.share?.reduced) : false,
     onFocus: setFocus,

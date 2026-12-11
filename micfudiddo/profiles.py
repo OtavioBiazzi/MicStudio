@@ -263,6 +263,39 @@ class GameProfileSwitcher:
         return ("restore", saved) if saved else ("none", None)
 
 
+def window_rect(hwnd) -> dict:
+    """Onde a janela esta na tela, em pixels reais (sem a borda invisivel do Windows 10/11).
+    {"ok": True, "left", "top", "right", "bottom", "minimized"} ou {"ok": False, "reason": "..."}."""
+    if os.name != "nt":
+        return {"ok": False, "reason": "not-windows"}
+    try:
+        handle = int(hwnd)
+    except (TypeError, ValueError):
+        return {"ok": False, "reason": "bad-hwnd"}
+    if handle <= 0:
+        return {"ok": False, "reason": "bad-hwnd"}
+    try:
+        user32 = ctypes.windll.user32
+        if not user32.IsWindow(wintypes.HWND(handle)):
+            return {"ok": False, "reason": "window-gone"}
+        rect = wintypes.RECT()
+        # DWMWA_EXTENDED_FRAME_BOUNDS (9): ja vem em pixels reais, mesmo se o processo nao for DPI-aware.
+        got = False
+        try:
+            got = ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(handle), 9, ctypes.byref(rect), ctypes.sizeof(rect)) == 0
+        except Exception:
+            got = False
+        if not got and not user32.GetWindowRect(wintypes.HWND(handle), ctypes.byref(rect)):
+            return {"ok": False, "reason": "window-gone"}
+        return {
+            "ok": True,
+            "left": int(rect.left), "top": int(rect.top), "right": int(rect.right), "bottom": int(rect.bottom),
+            "minimized": bool(user32.IsIconic(wintypes.HWND(handle))),
+        }
+    except Exception:
+        return {"ok": False, "reason": "error"}
+
+
 def foreground_process_name() -> str:
     """Nome do programa da janela em primeiro plano (ex.: 'discord.exe'), ou '' se nao der para saber."""
     if os.name != "nt":

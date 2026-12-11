@@ -233,7 +233,7 @@ export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear
       <button className={tool === "laser" ? "on" : ""} onClick={() => onTool("laser")} title="Laser: a bolinha vermelha segue o seu mouse na tela dele"><Record size={16} /> Laser</button>
       <button className={tool === "text" ? "on" : ""} onClick={() => onTool("text")} title="Texto: clique onde quer escrever"><TextT size={16} /> Texto</button>
       <button className={tool === "sticker" ? "on" : ""} onClick={() => onTool("sticker")} title="Figurinha: escolha uma e clique na tela"><Sticker size={16} /> Figurinha</button>
-      <button onClick={() => fileRef.current?.click()} title="Imagem: escolha uma (ou Ctrl+V) e arraste para onde quiser. Some 3 s depois de soltar."><ImageSquare size={16} /> Imagem</button>
+      <button onClick={() => fileRef.current?.click()} title="Imagem: escolha uma (ou Ctrl+V) e arraste para onde quiser. Some 5 s depois de soltar."><ImageSquare size={16} /> Imagem</button>
       <button onClick={onClear} title="Apaga o que você colocou nesta tela"><Eraser size={16} /> Limpar</button>
       <button className="close" onClick={onClose} title="Sair do modo desenho (Esc)"><X size={15} /></button>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onImage(file); }} />

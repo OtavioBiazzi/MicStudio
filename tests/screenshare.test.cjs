@@ -466,3 +466,22 @@ test("chat: cada um edita so a propria mensagem e quem entra depois ve a versao 
     await hub.close({ announce: false });
   }
 });
+
+test("chat: video MP4 passa; outro formato de video e barrado", async () => {
+  const { hub, port } = await openHub();
+  try {
+    const ana = await connect(port, { name: "Ana", clientId: "a" });
+    await ana.next("welcome");
+    const bruno = await connect(port, { name: "Bruno", clientId: "b" });
+    await bruno.next("welcome");
+    ana.send({ t: "chat", text: "olha", attachment: { kind: "video", name: "clipe", data: "data:video/mp4;base64,AAAA", duration: 12 } });
+    const got = (await bruno.next("chat")).message;
+    assert.equal(got.attachment.kind, "video");
+    assert.equal(got.attachment.duration, 12);
+    ana.send({ t: "chat", text: "", attachment: { kind: "video", name: "x", data: "data:video/webm;base64,AAAA" } });
+    await assert.rejects(bruno.next("chat", () => true, 300));
+    for (const client of [ana, bruno]) client.close();
+  } finally {
+    await hub.close({ announce: false });
+  }
+});

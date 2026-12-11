@@ -1644,6 +1644,10 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.16.1": `### Versão 2.16.1
+
+- **Imagem fica mais tempo:** a imagem colocada na tela de quem transmite agora some 5 s depois de solta (antes 3 s), igual aos desenhos.
+`,
   "v2.16.0": `### Versão 2.16.0
 
 - **Desenhar na tela de quem transmite:** o botão do rabisco (na barra da tela) abre o modo desenho, com **Desenhar**, **Seta**, **Laser**, **Texto**, **Figurinha**, **Imagem** e **Limpar**. Quem transmite vê tudo **ao vivo na tela de verdade, por cima do jogo e dos outros apps** (o traço vai aparecendo enquanto você desenha).

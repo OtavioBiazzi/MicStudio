@@ -1644,6 +1644,11 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.17.2": `### Versão 2.17.2
+
+- **Redimensionar imagem pelos cantos:** no modo desenho, a sua imagem tem quatro cantinhos; arraste um deles para aumentar ou diminuir, como uma janela (sem deformar). Quem transmite vê mudando ao vivo. A rodinha do mouse continua funcionando.
+- **Apontar na própria tela:** Alt + clique (ou Alt + arrastar) na prévia da sua própria transmissão agora também aparece na sua tela de verdade. Antes só aparecia quando era outra pessoa apontando.
+`,
   "v2.17.0": `### Versão 2.17.0
 
 - **Som do PC no microfone:** novo botão **Som do PC** no Soundboard. Tudo o que toca no PC (jogo, vídeo, música, navegador) vai junto com a sua voz para quem está te ouvindo.

@@ -1014,6 +1014,11 @@ export function sendPing(streamId, x, y, area = null) {
   lastPingAt = now;
   const size = areaSize(area);
   addPing(state.me, { stream: streamId, x: px, y: py, ...size });
+  // Apontando na propria tela (ex.: o app no monitor 2 e a transmissao do monitor 1): mostra na tela de verdade tambem,
+  // igual aos desenhos.
+  if (streamId === state.me && state.share && pingOverlayEnabled()) {
+    api()?.pingOverlay?.({ sourceId: state.share.sourceId, x: px, y: py, ...size, name: myName() || "Você", color: memberColor(memberById(state.me)) });
+  }
   for (const member of state.members) {
     if (member.id !== state.me) signal(member.id, { kind: "ping", stream: streamId, x: px, y: py, ...size });
   }

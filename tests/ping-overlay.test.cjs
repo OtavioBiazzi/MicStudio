@@ -17,8 +17,10 @@ function fakeElectron({ displays, sources = [], dpiScale = 1 }) {
     setAlwaysOnTop() {}
     setVisibleOnAllWorkspaces() {}
     loadURL() {}
-    setBounds(bounds) { this.bounds = bounds; }
-    showInactive() {}
+    setBounds(bounds) { this.bounds = bounds; this.setCount = (this.setCount || 0) + 1; }
+    getBounds() { return this.bounds; }
+    on(event, fn) { (this.handlers ||= {})[event] = fn; }
+    showInactive() { if (this.dpiJump) this.bounds = { ...this.bounds, width: Math.round(this.bounds.width * 1.25), height: Math.round(this.bounds.height * 1.25) }; }
     hide() {}
     destroy() {}
   }
@@ -101,4 +103,14 @@ test("draw sends the op to the overlay page and hide clears it", async () => {
   assert.deepEqual(await overlay.draw({ hide: true }), { ok: true });
   overlay.destroy();
   assert.deepEqual(fake.windows[0].calls, [`drawOp("A", "#ff0000", ${JSON.stringify(op)})`, "hideAll()"]);
+});
+
+test("the overlay snaps back to the screen size when Windows rescales it (mixed DPI)", async () => {
+  const fake = fakeElectron({ displays: [LEFT, RIGHT], sources: [{ id: "screen:1:0", display_id: "2" }] });
+  const overlay = createPingOverlay(fake);
+  const originalShow = fake.BrowserWindow.prototype.showInactive;
+  fake.BrowserWindow.prototype.showInactive = function () { this.dpiJump = true; originalShow.call(this); };
+  await overlay.show({ sourceId: "screen:1:0", x: 0.5, y: 0.5 });
+  overlay.destroy();
+  assert.deepEqual(fake.windows[0].bounds, RIGHT.bounds);
 });

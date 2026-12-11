@@ -187,7 +187,7 @@ export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize
   if (!has || !box) return null;
   const lines = items.filter((item) => item.kind === "stroke" || item.kind === "arrow");
   return (
-    <div className="rmDrawLayer" style={box}>
+    <div className="rmDrawLayer" style={{ ...box, "--bh": `${box.height}px` }}>
       {lines.length > 0 && (
         <svg viewBox="0 0 1 1" preserveAspectRatio="none">
           {lines.map((item) => <polyline key={item.key} points={item.pts.join(" ")} stroke={avatarColor(item.from)} />)}

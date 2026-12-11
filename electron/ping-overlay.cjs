@@ -9,9 +9,13 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .p i+i{animation-delay:.25s}
 .p:after{content:"";position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px #fff,0 0 14px var(--c);animation:f 2.6s ease forwards}
 .p em{position:absolute;left:16px;top:14px;padding:4px 10px;border-radius:8px;background:var(--c);color:#fff;font:800 14px "Segoe UI",sans-serif;font-style:normal;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5);animation:f 2.6s ease forwards}
+.a{position:absolute;box-sizing:border-box;border:4px solid var(--c);border-radius:8px;background:color-mix(in srgb,var(--c) 14%,transparent);box-shadow:0 0 22px var(--c),inset 0 0 12px var(--c);animation:a 4.5s ease forwards}
+.a em{position:absolute;left:-4px;top:-32px;padding:4px 10px;border-radius:8px;background:var(--c);color:#fff;font:800 14px "Segoe UI",sans-serif;font-style:normal;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+@keyframes a{0%{opacity:0;transform:scale(1.05)}8%,85%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes r{from{transform:scale(.3);opacity:1}to{transform:scale(1.7);opacity:0}}
 @keyframes f{0%,80%{opacity:1}100%{opacity:0}}
 </style></head><body><script>
+window.showArea=function(x,y,w,h,name,color){var d=document.createElement("div");d.className="a";d.style.left=((x-w/2)*100)+"%";d.style.top=((y-h/2)*100)+"%";d.style.width=(w*100)+"%";d.style.height=(h*100)+"%";d.style.setProperty("--c",color||"#7c5cff");d.innerHTML="<em></em>";d.querySelector("em").textContent=name||"";if(y-h/2<0.04)d.querySelector("em").style.top="4px";document.body.appendChild(d);setTimeout(function(){d.remove()},4700)};
 window.showPing=function(x,y,name,color){var d=document.createElement("div");d.className="p";d.style.left=(x*100)+"%";d.style.top=(y*100)+"%";d.style.setProperty("--c",color||"#7c5cff");d.innerHTML="<i></i><i></i><em></em>";d.querySelector("em").textContent=name||"";document.body.appendChild(d);setTimeout(function(){d.remove()},2700)};
 </script></body></html>`;
 
@@ -35,6 +39,7 @@ function hwndFromSourceId(sourceId) {
 function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect = null }) {
   let win = null;
   let hideTimer = null;
+  let hideAt = 0;
 
   async function displayForSource(sourceId) {
     const displays = screen.getAllDisplays();
@@ -103,19 +108,28 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
     return win;
   }
 
-  async function show({ sourceId, x, y, name, color }) {
+  async function show({ sourceId, x, y, w, h, name, color }) {
     const px = clamp01(x);
     const py = clamp01(y);
+    const pw = clamp01(w);
+    const ph = clamp01(h);
+    const area = pw && ph;
     if (px == null || py == null) return { ok: false, reason: "bad-point" };
     const target = await boundsForSource(sourceId);
     if (!target.bounds) return { ok: false, reason: target.reason };
     const overlay = ensureWindow(target.bounds);
-    const run = () => overlay.webContents.executeJavaScript(`showPing(${px}, ${py}, ${JSON.stringify(String(name || "").slice(0, 40))}, ${JSON.stringify(/^#[0-9a-f]{3,8}$/i.test(color || "") ? color : "#7c5cff")})`).catch(() => {});
+    const label = JSON.stringify(String(name || "").slice(0, 40));
+    const tint = JSON.stringify(/^#[0-9a-f]{3,8}$/i.test(color || "") ? color : "#7c5cff");
+    const call = area ? `showArea(${px}, ${py}, ${pw}, ${ph}, ${label}, ${tint})` : `showPing(${px}, ${py}, ${label}, ${tint})`;
+    const run = () => overlay.webContents.executeJavaScript(call).catch(() => {});
     if (overlay.webContents.isLoading()) overlay.webContents.once("did-finish-load", run);
     else run();
     overlay.showInactive();
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => { if (win && !win.isDestroyed()) win.hide(); }, 3000);
+    // Esconde so quando a ultima marca acabou (uma area depois de um ping nao pode sumir antes da hora).
+    const until = Date.now() + (area ? 5000 : 3000);
+    hideAt = Math.max(hideAt, until);
+    hideTimer = setTimeout(() => { hideAt = 0; if (win && !win.isDestroyed()) win.hide(); }, hideAt - Date.now());
     return { ok: true };
   }
 

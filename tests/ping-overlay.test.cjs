@@ -7,7 +7,8 @@ function fakeElectron({ displays, sources = [], dpiScale = 1 }) {
   class BrowserWindow {
     constructor(options) {
       this.bounds = { x: options.x, y: options.y, width: options.width, height: options.height };
-      this.webContents = { isLoading: () => false, executeJavaScript: async () => {}, once: () => {} };
+      this.calls = [];
+      this.webContents = { isLoading: () => false, executeJavaScript: async (code) => { this.calls.push(code); }, once: () => {} };
       windows.push(this);
     }
     isDestroyed() { return false; }
@@ -78,4 +79,15 @@ test("a bad point is refused", async () => {
   const fake = fakeElectron({ displays: [LEFT] });
   const overlay = createPingOverlay(fake);
   assert.deepEqual(await overlay.show({ sourceId: "screen:0:0", x: "a", y: 0.5 }), { ok: false, reason: "bad-point" });
+});
+
+test("an area mark draws a rectangle, a plain ping draws the dot", async () => {
+  const fake = fakeElectron({ displays: [LEFT] });
+  const overlay = createPingOverlay(fake);
+  await overlay.show({ sourceId: "screen:0:0", x: 0.5, y: 0.4, w: 0.2, h: 0.1, name: "Ana", color: "#ff0000" });
+  await overlay.show({ sourceId: "screen:0:0", x: 0.5, y: 0.4, name: "Ana", color: "javascript:alert(1)" });
+  overlay.destroy();
+  const [area, ping] = fake.windows[0].calls;
+  assert.equal(area, 'showArea(0.5, 0.4, 0.2, 0.1, "Ana", "#ff0000")');
+  assert.equal(ping, 'showPing(0.5, 0.4, "Ana", "#7c5cff")');
 });

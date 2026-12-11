@@ -1644,6 +1644,11 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.17.3": `### Versão 2.17.3
+
+- **Imagem do mesmo tamanho dos dois lados:** com monitores em escalas diferentes (ex.: 100% e 125%), o Windows reescalava a camada por cima da tela e a imagem aparecia maior ou menor do que no app. Agora a camada sempre volta ao tamanho exato da tela transmitida.
+- **Texto e figurinha na mesma proporção:** o tamanho deles acompanha o tamanho da tela, então ocupam a mesma parte da tela no app e na tela de quem transmite.
+`,
   "v2.17.2": `### Versão 2.17.2
 
 - **Redimensionar imagem pelos cantos:** no modo desenho, a sua imagem tem quatro cantinhos; arraste um deles para aumentar ou diminuir, como uma janela (sem deformar). Quem transmite vê mudando ao vivo. A rodinha do mouse continua funcionando.

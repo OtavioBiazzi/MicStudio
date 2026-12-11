@@ -14,10 +14,10 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 @keyframes a{0%{opacity:0;transform:scale(1.05)}8%,85%{opacity:1;transform:none}100%{opacity:0}}
 svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
 polyline{fill:none;stroke-width:5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
-.t{position:absolute;transform:translate(-50%,-50%);padding:4px 10px;border-radius:8px;background:rgba(10,10,16,.72);border:2px solid var(--c);color:#fff;font:800 22px "Segoe UI",sans-serif;white-space:pre-wrap;max-width:40%;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.t{position:absolute;transform:translate(-50%,-50%);padding:4px 10px;border-radius:8px;background:rgba(10,10,16,.72);border:2px solid var(--c);color:#fff;font:800 2.2vh "Segoe UI",sans-serif;white-space:pre-wrap;max-width:40%;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5)}
 .im{position:absolute;transform:translate(-50%,-50%);object-fit:contain;border-radius:6px;box-shadow:0 0 0 3px var(--c),0 6px 20px rgba(0,0,0,.6)}
 .fade{transition:opacity .6s;opacity:0}
-.st{position:absolute;transform:translate(-50%,-50%);font-size:64px;line-height:1;filter:drop-shadow(0 4px 10px rgba(0,0,0,.6));animation:pop .25s ease-out}
+.st{position:absolute;transform:translate(-50%,-50%);font-size:6vh;line-height:1;filter:drop-shadow(0 4px 10px rgba(0,0,0,.6));animation:pop .25s ease-out}
 .lz{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#ff2d2d;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 0 18px 6px #ff2d2d;transition:left .05s linear,top .05s linear}
 .ah{position:absolute;width:0;height:0;border-left:22px solid var(--c);border-top:13px solid transparent;border-bottom:13px solid transparent;margin:-13px 0 0 -18px;transform-origin:18px 13px;filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
 @keyframes pop{from{transform:translate(-50%,-50%) scale(.3)}to{transform:translate(-50%,-50%) scale(1)}}
@@ -50,6 +50,10 @@ window.showPing=function(x,y,name,color){var d=document.createElement("div");d.c
 
 const DRAW_HIDE_MS = 6000; // um pouco mais que os 5 s que cada desenho fica
 
+function sameBounds(a, b) {
+  return Boolean(a && b) && Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
+}
+
 function clamp01(value) {
   const number = Number(value);
   return Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : null;
@@ -71,6 +75,7 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
   let win = null;
   let hideTimer = null;
   let hideAt = 0;
+  let wanted = null;
 
   async function displayForSource(sourceId) {
     const displays = screen.getAllDisplays();
@@ -133,12 +138,24 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
       win.setAlwaysOnTop(true, "screen-saver");
       win.setVisibleOnAllWorkspaces(true);
       win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(OVERLAY_HTML)}`);
-      // Dois monitores com escalas diferentes: o Windows as vezes reescala a janela ao cria-la no outro monitor.
-      win.setBounds(bounds);
-    } else {
-      win.setBounds(bounds);
+      // Dois monitores com escalas diferentes (ex.: 100% e 125%): ao aparecer no outro monitor o Windows manda
+      // WM_DPICHANGED e reescala a janela, e a camada ficava maior/menor que a tela (imagem fora de proporcao).
+      // Sempre que o tamanho mudar sem a gente pedir, volta para o tamanho certo.
+      const enforce = () => { if (wanted && win && !win.isDestroyed() && !sameBounds(win.getBounds(), wanted)) win.setBounds(wanted); };
+      win.on("resize", enforce);
+      win.on("move", enforce);
+      win.on("show", enforce);
     }
+    wanted = bounds;
+    win.setBounds(bounds);
     return win;
+  }
+
+  // Depois de aparecer: confere de novo (a mudanca de escala chega depois do show).
+  function settle() {
+    if (!win || win.isDestroyed() || !wanted) return;
+    if (!sameBounds(win.getBounds(), wanted)) win.setBounds(wanted);
+    setTimeout(() => { if (win && !win.isDestroyed() && wanted && !sameBounds(win.getBounds(), wanted)) win.setBounds(wanted); }, 120);
   }
 
   async function show({ sourceId, x, y, w, h, name, color }) {
@@ -158,6 +175,7 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
     if (overlay.webContents.isLoading()) overlay.webContents.once("did-finish-load", run);
     else run();
     overlay.showInactive();
+    settle();
     clearTimeout(hideTimer);
     // Esconde so quando a ultima marca acabou (uma area depois de um ping nao pode sumir antes da hora).
     const until = Date.now() + (area ? 5000 : 3000);
@@ -194,6 +212,7 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
     if (overlay.webContents.isLoading()) overlay.webContents.once("did-finish-load", run);
     else run();
     overlay.showInactive();
+    settle();
     clearTimeout(hideTimer);
     hideAt = Math.max(hideAt, Date.now() + DRAW_HIDE_MS);
     hideTimer = setTimeout(() => { hideAt = 0; if (win && !win.isDestroyed()) win.hide(); }, hideAt - Date.now());

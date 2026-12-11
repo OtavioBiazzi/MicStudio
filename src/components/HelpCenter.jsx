@@ -24,7 +24,27 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function News({ appVersion, updateReady, updateVersion, onUpdate }) {
+// Notas de uma versao que ainda nao esta instalada: vem do arquivo docs/releases/vX.md no GitHub
+// (download comum, sem o limite de consultas da API).
+function useRemoteNotes(version) {
+  const [notes, setNotes] = useState("");
+  useEffect(() => {
+    if (!version) { setNotes(""); return undefined; }
+    let alive = true;
+    const tag = `v${String(version).replace(/^v/, "")}`;
+    fetch(`https://raw.githubusercontent.com/OtavioBiazzi/MicStudio/main/docs/releases/${tag}.md?ts=${Date.now()}`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.text() : ""))
+      .then((text) => { if (alive) setNotes(String(text || "").replace(/^# .*\n+/, "").trim()); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [version]);
+  return notes;
+}
+
+function News({ appVersion, updateReady, updateVersion, onUpdate, onCheck }) {
+  // Abriu Novidades: confere na hora se saiu versao nova (sem esperar reabrir o app).
+  useEffect(() => { onCheck?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const remoteNotes = useRemoteNotes(updateReady ? updateVersion : "");
   const versions = useMemo(() => Object.keys(LOCAL_CHANGELOGS).sort(compareVersions), []);
   const [openCount, setOpenCount] = useState(3);
   const [expanded, setExpanded] = useState(() => new Set(versions.slice(0, 1)));
@@ -45,6 +65,15 @@ function News({ appVersion, updateReady, updateVersion, onUpdate }) {
           <span><b>Versão {updateVersion} disponível</b><small>O app atualiza e abre de novo sozinho.</small></span>
           <button className="btn btn-primary" onClick={onUpdate}><DownloadSimple size={15} weight="bold" /> Atualizar agora</button>
         </div>
+      )}
+      {updateReady && remoteNotes && (
+        <article className="helpRelease open upcoming">
+          <div className="helpReleaseHead static">
+            <b>{String(updateVersion).replace(/^v/, "Versão ")}</b>
+            <span className="helpTag new">Nova (ainda não instalada)</span>
+          </div>
+          <div className="helpReleaseBody changelog-markdown">{renderMarkdown(remoteNotes)}</div>
+        </article>
       )}
       <div className="helpNews">
         {versions.slice(0, openCount).map((version) => {
@@ -137,6 +166,7 @@ export function HelpCenter({
   updateReady = false,
   updateVersion = "",
   onUpdate,
+  onCheckUpdate,
   audioProps
 }) {
   const [guideSection, setGuideSection] = useState("first");
@@ -166,7 +196,7 @@ export function HelpCenter({
         </nav>
         <section className="helpBody">
           <button className="helpClose" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
-          {tab === "novidades" && <News appVersion={appVersion} updateReady={updateReady} updateVersion={updateVersion} onUpdate={onUpdate} />}
+          {tab === "novidades" && <News appVersion={appVersion} updateReady={updateReady} updateVersion={updateVersion} onUpdate={onUpdate} onCheck={onCheckUpdate} />}
           {tab === "audio" && (
             <>
               <header className="helpHead">

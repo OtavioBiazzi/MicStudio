@@ -1386,7 +1386,7 @@ ipcMain.handle("screen:take-command", () => {
 const RECEIVED_EXTENSIONS = {
   "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav",
   "audio/ogg": ".ogg", "audio/webm": ".webm", "audio/flac": ".flac", "audio/x-flac": ".flac", "audio/aac": ".aac",
-  "audio/mp4": ".m4a", "audio/x-m4a": ".m4a",
+  "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "video/mp4": ".mp4",
   "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"
 };
 
@@ -1407,7 +1407,8 @@ function safeFileBase(name, fallback) {
 ipcMain.handle("screen:save-sound", async (_event, payload = {}) => {
   const fs = require("fs");
   const { ext, buffer } = decodeDataUrl(payload.data);
-  if (!ext || !/^\.(mp3|wav|ogg|webm|flac|aac|m4a)$/.test(ext)) throw new Error("Isso não é um som.");
+  // .mp4: video do chat; o soundboard tira so o audio ao importar.
+  if (!ext || !/^\.(mp3|wav|ogg|webm|flac|aac|m4a|mp4)$/.test(ext)) throw new Error("Isso não é um som.");
   const dir = path.join(app.getPath("userData"), "sons-recebidos");
   await fs.promises.mkdir(dir, { recursive: true });
   const base = safeFileBase(payload.name, "som recebido");

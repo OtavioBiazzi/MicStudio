@@ -1514,6 +1514,7 @@ function App() {
             updateVersion={silentUpdate?.phase === "ready" ? `v${silentUpdate.version}` : pendingUpdate?.version || ""}
             onUpdate={() => (silentUpdate?.phase === "ready" ? window.micfudiddo?.installUpdateNow?.() : setUpdateAvailable(pendingUpdate))}
             audioProps={{ state, call, updateControls, setPage, setToast }}
+            onCheckUpdate={() => checkForUpdates({ periodic: true })}
           />
         )}
         {chooseMicOnCloseOpen && (

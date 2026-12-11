@@ -421,6 +421,9 @@ function handleMessage(message) {
         api()?.notify?.(notice(author, mentioned ? `${message.message.name} marcou você` : repliedToMe ? `${message.message.name} respondeu você` : message.message.name, text));
       }
       return;
+    case "chatEdit":
+      setState((current) => ({ chat: current.chat.map((item) => (item.id === message.id ? { ...item, text: message.text, edited: true } : item)) }));
+      return;
     case "chatDelete":
       setState((current) => ({ chat: current.chat.filter((item) => item.id !== message.id) }));
       return;
@@ -603,6 +606,12 @@ export function sendChat(text, { replyTo = null } = {}) {
     ? { id: String(replyTo.id), name: String(replyTo.name || "").slice(0, 40), text: String(replyTo.text || (replyTo.attachment ? "anexo" : "")).slice(0, 120) }
     : null;
   send({ t: "chat", text: clean.slice(0, 500), ...(reply ? { replyTo: reply } : {}) });
+}
+
+// Editar a propria mensagem (o hub so aceita de quem mandou).
+export function editChat(id, text) {
+  const clean = String(text || "").trim().slice(0, 500);
+  if (id) send({ t: "edit", id: String(id), text: clean });
 }
 
 export function deleteChat(id) {
@@ -832,30 +841,42 @@ function audioDuration(src) {
 }
 
 // Audio gravado na hora (mensagem de voz) ou arquivo de audio do PC: ate 5 minutos.
-export async function sendAudioBlob(blob, { name = "audio", voice = false, duration = 0 } = {}) {
+export async function sendAudioBlob(blob, { name = "audio", voice = false, duration = 0, text = "" } = {}) {
   if (state.phase !== "room") throw new Error("Entre numa sala primeiro.");
   if (!blob?.type?.startsWith("audio/") && !voice) throw new Error("Escolha um arquivo de áudio.");
   if (blob.size > MAX_ATTACHMENT_BYTES) throw new Error("Áudio grande demais (máximo 7,5 MB). Use MP3, OGG ou M4A.");
   const data = await fileToDataUrl(blob.type ? blob : new Blob([blob], { type: "audio/webm" }));
   const seconds = duration || (await audioDuration(data));
   if (seconds > MAX_VOICE_SECONDS + 1) throw new Error("Áudio longo demais (máximo 5 minutos).");
-  send({ t: "chat", text: "", attachment: { kind: "sound", name, data, duration: seconds, voice } });
+  send({ t: "chat", text: String(text || "").slice(0, 500), attachment: { kind: "sound", name, data, duration: seconds, voice } });
 }
 
 // Audio ou VIDEO do PC para o chat: o servidor de audio converte para MP3 (ate 5 min). Sem o caminho do arquivo
 // (ou com o servidor antigo), audio vai do jeito que esta; video precisa da conversao.
-export async function sendMediaFile(file, call) {
+export async function sendMediaFile(file, call, text = "", { asAudio = false } = {}) {
   if (state.phase !== "room") throw new Error("Entre numa sala primeiro.");
   const isVideo = file?.type?.startsWith("video/") || /\.(mp4|mkv|mov|webm|avi|wmv|flv|m4v)$/i.test(file?.name || "");
   const name = String(file?.name || "audio").replace(/\.[^.]+$/, "");
   const path = window.micfudiddo?.filePath?.(file) || "";
+  // Video vai como VIDEO (toca no chat); o servidor de audio comprime para caber (ate 3 min).
+  if (isVideo && !asAudio) {
+    if (!path || !call) throw new Error("Não consegui ler esse vídeo.");
+    const prepared = await call("/api/chat/convert-video", { path });
+    const response = await fetch(fileUrl(prepared.path));
+    if (!response.ok) throw new Error("Não consegui preparar esse vídeo.");
+    const blob = await response.blob();
+    if (blob.size > MAX_ATTACHMENT_BYTES) throw new Error("Esse vídeo ficou grande demais para o chat.");
+    const data = await fileToDataUrl(new Blob([blob], { type: "video/mp4" }));
+    send({ t: "chat", text: String(text || "").slice(0, 500), attachment: { kind: "video", name, data, duration: Number(prepared.duration) || 0 } });
+    return { trimmed: Boolean(prepared.trimmed), video: true };
+  }
   if (path && call) {
     try {
       const prepared = await call("/api/chat/convert-file", { path });
       if (prepared?.path) {
         const data = await readSoundFile(prepared.path, MAX_ATTACHMENT_BYTES);
         const seconds = Number(prepared.duration) || (await audioDuration(data));
-        send({ t: "chat", text: "", attachment: { kind: "sound", name, data, duration: Math.min(seconds, MAX_VOICE_SECONDS) } });
+        send({ t: "chat", text: String(text || "").slice(0, 500), attachment: { kind: "sound", name, data, duration: Math.min(seconds, MAX_VOICE_SECONDS) } });
         return { trimmed: Boolean(prepared.trimmed) };
       }
     } catch (error) {
@@ -863,7 +884,7 @@ export async function sendMediaFile(file, call) {
     }
   }
   if (isVideo) throw new Error("Não consegui tirar o áudio desse vídeo.");
-  await sendAudioBlob(file, { name });
+  await sendAudioBlob(file, { name, text });
   return { trimmed: false };
 }
 

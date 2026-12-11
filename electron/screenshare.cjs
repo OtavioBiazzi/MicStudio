@@ -166,14 +166,16 @@ function cleanEntrySound(value) {
 
 function cleanAttachment(value) {
   if (!value || typeof value !== "object") return null;
-  const kind = value.kind === "image" ? "image" : value.kind === "sound" ? "sound" : "";
+  const kind = value.kind === "image" ? "image" : value.kind === "sound" ? "sound" : value.kind === "video" ? "video" : "";
   if (!kind) return null;
-  const prefixes = kind === "image" ? ["data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,", "data:image/gif;base64,"] : ["data:audio/"];
+  const prefixes = kind === "image"
+    ? ["data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,", "data:image/gif;base64,"]
+    : kind === "video" ? ["data:video/mp4;base64,"] : ["data:audio/"];
   if (!isDataUrl(value.data, prefixes, MAX_ATTACHMENT_CHARS)) return null;
   const duration = Number(value.duration);
   return {
     kind,
-    name: cleanText(value.name, 80) || (kind === "image" ? "imagem" : "som"),
+    name: cleanText(value.name, 80) || (kind === "image" ? "imagem" : kind === "video" ? "video" : "som"),
     data: value.data,
     width: Number(value.width) || 0,
     height: Number(value.height) || 0,

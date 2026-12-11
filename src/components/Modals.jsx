@@ -1644,6 +1644,20 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.14.0": `### Versão 2.14.0
+
+**Chat da sala no estilo do Discord**
+- **Vários arquivos de uma vez:** fotos, áudios e vídeos (até 10) por clique, colar (Ctrl+V) ou arrastar. Eles ficam numa bandeja: escreva uma **legenda** e aperte Enter (Esc cancela).
+- **Fotos em grade**, e mensagens seguidas da mesma pessoa ficam agrupadas.
+- **Vídeo de verdade no chat** (até 3 min; o app comprime sozinho), com **player próprio**: barra que dá para arrastar, volume, tela cheia, e o modo expandido com velocidade, repetir, baixar e **salvar o áudio no soundboard**. Na bandeja dá para escolher mandar **só o áudio** do vídeo.
+- **Editar** suas mensagens (lápis ou **↑** com a caixa vazia) e **Shift + clique** na lixeira apaga direto.
+- **Salvar no soundboard** qualquer áudio do chat, inclusive os seus e mensagens de voz.
+- **Visualizador de imagem** novo: zoom com a rodinha, arrastar, girar, salvar e passar com as setas.
+- **Chat e lista de pessoas** com a largura ajustável (arraste a divisória).
+
+**Novidades**
+- Abrir a aba Novidades confere na hora se tem versão nova e já mostra o que vem nela.
+`,
   "v2.13.4": `### Versão 2.13.4
 
 - **Voltar para a voz normal:** botão ↺ no cartão da voz quando uma voz com efeito está ligada.

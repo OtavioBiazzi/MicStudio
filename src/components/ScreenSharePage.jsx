@@ -5,9 +5,11 @@ import {
   Users, Crown, Hash, PaperPlaneRight, Plus, Eye, EyeSlash, Screencast, ChatsCircle, UsersThree, SignIn,
   Play, Stop, Check, DownloadSimple, MusicNotes, MagnifyingGlass, ImageSquare, PlusCircle, Microphone, FileAudio,
   PictureInPicture, UserCircle, Crosshair, Smiley, ChatCircleDots, Gauge, ArrowBendUpLeft, MagnifyingGlassMinus,
+  MagnifyingGlassPlus, PencilSimple, CaretLeft, CaretRight,
   Waveform
 } from "@phosphor-icons/react";
 import { ProfileCard, ProfilePhoto } from "./ProfileCard";
+import { ChatVideoPlayer } from "./ChatVideoPlayer";
 import { useDetailMode } from "../detailMode";
 import {
   RESOLUTIONS, FRAME_RATES, MAX_VOICE_SECONDS, DEFAULT_ROOM, useScreenShare, isScreenShareAvailable, listScreenSources, listAddresses, enterRoom,
@@ -15,7 +17,7 @@ import {
   saveHostPrefs, startShare, stopShare, watch, unwatch, setFocus, sendChat, setChatVisible, kickMember, readVolume,
   saveVolume, clearScreenShareError, installScreenShareBridge, REACTIONS, react, sendImage, sendSound, saveSoundToDisk,
   saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName,
-  pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile
+  pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat
 } from "../screenShare";
 
 const RADMIN_URL = "https://www.radmin-vpn.com/br/";
@@ -1186,11 +1188,9 @@ function SoundAttachment({ attachment, mine, setToast, call }) {
         <span className="rmSoundBar"><span style={{ width: `${progress * 100}%` }} /></span>
         <small>{[formatDuration(attachment.duration), formatBytes(attachment.size)].filter(Boolean).join(" · ")}</small>
       </div>
-      {!mine && (
-        <button className="btn btn-ghost ssSmallBtn rmSoundSave" onClick={save} disabled={saving || saved} title="Baixar para o seu soundboard">
-          {saved ? <Check size={14} weight="bold" /> : <DownloadSimple size={14} weight="bold" />} {saved ? "Salvo" : saving ? "Salvando..." : "Salvar"}
-        </button>
-      )}
+      <button className="btn btn-ghost ssSmallBtn rmSoundSave" onClick={save} disabled={saving || saved} title="Baixar para o seu soundboard">
+        {saved ? <Check size={14} weight="bold" /> : <DownloadSimple size={14} weight="bold" />} {saved ? "Salvo" : saving ? "Salvando..." : "Salvar"}
+      </button>
     </div>
   );
 }
@@ -1205,12 +1205,98 @@ function ImageAttachment({ attachment, onOpen }) {
   );
 }
 
-function Lightbox({ attachment, onClose, setToast }) {
+// Video no chat: toca ali mesmo; "Salvar o áudio" manda so o som para o seu soundboard.
+function VideoAttachment({ attachment, setToast, call }) {
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  if (attachment.expired || !attachment.data) return <div className="rmAttach expired">Vídeo que não está mais disponível.</div>;
+  const saveAudio = async () => {
+    setSaving(true);
+    try {
+      const filePath = await saveSoundToDisk(attachment);
+      await call?.("/api/sounds/add", { paths: [filePath] });
+      setSaved(true);
+      setToast?.(`O áudio de "${attachment.name}" foi para o seu soundboard!`);
+    } catch (error) {
+      setToast?.(error.message || "Não consegui salvar o áudio.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="rmVideoMsg">
+      <ChatVideoPlayer
+        src={attachment.data}
+        name={attachment.name}
+        onSaveAudio={saveAudio}
+        saveState={saved ? "done" : saving ? "busy" : "idle"}
+        onDownload={() => {
+          const link = document.createElement("a");
+          link.href = attachment.data;
+          link.download = `${attachment.name || "video"}.mp4`;
+          link.click();
+        }}
+      />
+      <div className="rmVideoBar">
+        <small>{[attachment.name, formatDuration(attachment.duration), formatBytes(attachment.size)].filter(Boolean).join(" · ")}</small>
+        <button className="btn btn-ghost ssSmallBtn" onClick={saveAudio} disabled={saving || saved} title="Tira o áudio do vídeo e põe no seu soundboard">
+          {saved ? <Check size={14} weight="bold" /> : <MusicNotes size={14} />} {saved ? "No soundboard" : saving ? "Salvando..." : "Salvar o áudio"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Visualizador de imagens do chat, como o do Discord: rodinha da zoom no ponto do mouse, arrastar move, dois
+// cliques alternam 100%/200%, girar, salvar e passar para a anterior/proxima (setas do teclado tambem).
+function Lightbox({ items, index, onIndex, onClose, setToast }) {
+  const attachment = items[index];
+  const [view, setView] = useState({ z: 1, x: 0, y: 0, r: 0 });
+  const stageRef = useRef(null);
+  const dragRef = useRef(null);
   useEffect(() => {
-    const onKey = (event) => { if (event.key === "Escape") onClose(); };
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
+      else if (event.key === "ArrowLeft" && index > 0) onIndex(index - 1);
+      else if (event.key === "ArrowRight" && index < items.length - 1) onIndex(index + 1);
+      else if (event.key === "+" || event.key === "=") zoomBy(1.25);
+      else if (event.key === "-") zoomBy(1 / 1.25);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  });
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return undefined;
+    const onWheel = (event) => {
+      event.preventDefault();
+      const rect = stage.getBoundingClientRect();
+      const cx = event.clientX - rect.left - rect.width / 2;
+      const cy = event.clientY - rect.top - rect.height / 2;
+      setView((current) => {
+        const z = Math.min(8, Math.max(1, current.z * Math.exp(-event.deltaY * 0.0018)));
+        if (z === 1) return { ...current, z: 1, x: 0, y: 0 };
+        const k = z / current.z;
+        return { ...current, z, x: cx - (cx - current.x) * k, y: cy - (cy - current.y) * k };
+      });
+    };
+    stage.addEventListener("wheel", onWheel, { passive: false });
+    return () => stage.removeEventListener("wheel", onWheel);
+  }, []);
+  const zoomBy = (factor) => setView((current) => {
+    const z = Math.min(8, Math.max(1, current.z * factor));
+    return z === 1 ? { ...current, z: 1, x: 0, y: 0 } : { ...current, z, x: current.x * (z / current.z), y: current.y * (z / current.z) };
+  });
+  const startDrag = (event) => {
+    if (view.z <= 1 || event.button !== 0) return;
+    event.preventDefault();
+    const start = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y };
+    dragRef.current = start;
+    const move = (e) => setView((current) => ({ ...current, x: start.vx + e.clientX - start.x, y: start.vy + e.clientY - start.y }));
+    const up = () => { window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up); dragRef.current = null; };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
   const save = async () => {
     try {
       const saved = await saveImageToDisk(attachment);
@@ -1219,14 +1305,35 @@ function Lightbox({ attachment, onClose, setToast }) {
       setToast?.(error.message);
     }
   };
+  if (!attachment) return null;
   return (
-    <div className="rmLightbox" onClick={onClose}>
-      <img src={attachment.data} alt={attachment.name} onClick={(e) => e.stopPropagation()} />
-      <div className="rmLightboxBar" onClick={(e) => e.stopPropagation()}>
-        <span>{attachment.name}</span>
-        <button className="btn btn-ghost ssSmallBtn" onClick={save}><DownloadSimple size={14} /> Salvar imagem</button>
-        <button className="ssIconBtn light" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
+    <div className="rmViewer" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="rmViewerTop">
+        <span className="rmViewerName">{attachment.name}{items.length > 1 ? ` · ${index + 1} de ${items.length}` : ""}</span>
+        <div className="rmViewerTools">
+          <button onClick={() => zoomBy(1 / 1.25)} title="Diminuir (-)" aria-label="Diminuir o zoom"><MagnifyingGlassMinus size={18} /></button>
+          <span className="rmViewerZoom">{Math.round(view.z * 100)}%</span>
+          <button onClick={() => zoomBy(1.25)} title="Aumentar (+)" aria-label="Aumentar o zoom"><MagnifyingGlassPlus size={18} /></button>
+          <button onClick={() => setView((current) => ({ ...current, r: (current.r + 90) % 360 }))} title="Girar" aria-label="Girar"><ArrowClockwise size={18} /></button>
+          <button onClick={save} title="Salvar imagem" aria-label="Salvar imagem"><DownloadSimple size={18} /></button>
+          <button className="close" onClick={onClose} title="Fechar (Esc)" aria-label="Fechar"><X size={18} /></button>
+        </div>
       </div>
+      <div
+        ref={stageRef}
+        className={`rmViewerStage ${view.z > 1 ? "zoomed" : ""}`}
+        onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); else startDrag(e); }}
+        onDoubleClick={() => setView((current) => (current.z > 1 ? { ...current, z: 1, x: 0, y: 0 } : { ...current, z: 2 }))}
+      >
+        <img
+          src={attachment.data}
+          alt={attachment.name}
+          draggable={false}
+          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z}) rotate(${view.r}deg)` }}
+        />
+      </div>
+      {index > 0 && <button className="rmViewerNav prev" onClick={() => onIndex(index - 1)} aria-label="Anterior"><CaretLeft size={26} weight="bold" /></button>}
+      {index < items.length - 1 && <button className="rmViewerNav next" onClick={() => onIndex(index + 1)} aria-label="Próxima"><CaretRight size={26} weight="bold" /></button>}
     </div>
   );
 }
@@ -1385,10 +1492,38 @@ function ChatText({ text, names }) {
   return <p>{parts.map((part, index) => (index % 2 ? <span key={index} className="rmMention">{part}</span> : part))}</p>;
 }
 
+// Mesma pessoa: compara o clientId tambem, porque o id muda quando ela reconecta.
+const sameAuthor = (a, b) => a.from === b.from || Boolean(a.clientId && a.clientId === b.clientId);
+
+// Monta a lista do chat como no Discord: mensagens seguidas da mesma pessoa (ate 5 min) ficam juntas, e fotos
+// mandadas de uma vez viram uma grade.
+function buildChatItems(chat) {
+  const out = [];
+  for (const message of chat) {
+    const previous = out[out.length - 1];
+    const imageOnly = !message.system && message.attachment?.kind === "image";
+    if (imageOnly && !message.text && previous?.images && sameAuthor(previous, message) && message.at - previous.lastAt < 15000) {
+      previous.images.push(message);
+      previous.lastAt = message.at;
+      continue;
+    }
+    const continued = Boolean(
+      previous && !previous.system && !message.system && sameAuthor(previous, message) && !message.replyTo &&
+      message.at - (previous.lastAt || previous.at) < 5 * 60 * 1000
+    );
+    out.push(imageOnly ? { ...message, images: [message], lastAt: message.at, continued } : { ...message, continued });
+  }
+  return out;
+}
+
+const MAX_PENDING = 10;
+
 function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState("");
+  const [editing, setEditing] = useState(null); // { id, text }
+  const [pending, setPending] = useState([]); // anexos esperando o Enter: { id, file, kind, url, name }
   const inputRef = useRef(null);
   const me = myClientId();
   const meName = myName();
@@ -1402,15 +1537,9 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
     setText((current) => current.replace(/@([^@\s]{0,24})$/, `@${member.name} `));
     inputRef.current?.focus();
   };
-  const submit = () => {
-    if (!text.trim()) return;
-    sendChat(text, { replyTo });
-    setText("");
-    setReplyTo(null);
-  };
   const [menu, setMenu] = useState(false);
   const [soundPicker, setSoundPicker] = useState(false);
-  const [lightbox, setLightbox] = useState(null);
+  const [viewer, setViewer] = useState(-1);
   const [dragging, setDragging] = useState(false);
   const [sending, setSending] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -1418,16 +1547,8 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
   const fileRef = useRef(null);
   const audioFileRef = useRef(null);
 
-  const sendAudio = async (blob, options) => {
-    setSending(true);
-    try {
-      await sendAudioBlob(blob, options);
-    } catch (error) {
-      setToast?.(error.message);
-    } finally {
-      setSending(false);
-    }
-  };
+  const isMine = (message) => message.from === share.me || (message.clientId && message.clientId === me);
+
   useEffect(() => {
     setChatVisible(true);
     return () => setChatVisible(false);
@@ -1436,26 +1557,120 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [share.chat.length]);
+  // A bandeja atual fica num ref: ao sair da sala, libera as previas que ainda nao foram mandadas.
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  useEffect(() => () => pendingRef.current.forEach((item) => item.url && URL.revokeObjectURL(item.url)), []);
   const membersById = useMemo(() => new Map(share.members.map((member) => [member.id, member])), [share.members]);
+  const items = useMemo(() => buildChatItems(share.chat), [share.chat]);
+  const gallery = useMemo(() => share.chat.filter((message) => message.attachment?.kind === "image" && message.attachment.data).map((message) => message.attachment), [share.chat]);
+  const openImage = (attachment) => setViewer(gallery.indexOf(attachment));
 
-  const sendImages = async (files) => {
-    const images = [...(files || [])].filter((file) => file.type?.startsWith("image/")).slice(0, 4);
-    if (!images.length) return;
-    setSending(true);
-    try {
-      for (const file of images) await sendImage(file);
-    } catch (error) {
-      setToast?.(error.message);
-    } finally {
-      setSending(false);
+  // ---------- anexos: vao para a bandeja e so saem no Enter (com a legenda) ----------
+  const addFiles = (files) => {
+    const list = [...(files || [])];
+    const accepted = [];
+    for (const file of list) {
+      const type = file.type || "";
+      const kind = type.startsWith("image/") ? "image" : type.startsWith("audio/") || type.startsWith("video/") || /\.(mp3|wav|ogg|m4a|flac|mp4|mkv|mov|webm|avi)$/i.test(file.name || "") ? "media" : "";
+      if (!kind) continue;
+      accepted.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        kind,
+        video: type.startsWith("video/"),
+        url: kind === "image" || type.startsWith("video/") ? URL.createObjectURL(file) : "",
+        name: file.name || "arquivo"
+      });
     }
+    if (!accepted.length) {
+      if (list.length) setToast?.("Dá para mandar imagem, áudio ou vídeo.");
+      return;
+    }
+    const room = Math.max(0, MAX_PENDING - pendingRef.current.length);
+    if (accepted.length > room) {
+      accepted.splice(room).forEach((item) => item.url && URL.revokeObjectURL(item.url));
+      setToast?.(`Até ${MAX_PENDING} arquivos por vez.`);
+    }
+    if (accepted.length) setPending((current) => [...current, ...accepted].slice(0, MAX_PENDING));
+    inputRef.current?.focus();
+  };
+  const removePending = (id) => setPending((current) => {
+    const item = current.find((entry) => entry.id === id);
+    if (item?.url) URL.revokeObjectURL(item.url);
+    return current.filter((entry) => entry.id !== id);
+  });
+  const clearPending = () => {
+    pending.forEach((item) => item.url && URL.revokeObjectURL(item.url));
+    setPending([]);
+  };
+
+  const submit = async () => {
+    if (pending.length) {
+      const queue = pending;
+      const caption = text;
+      setPending([]);
+      setText("");
+      setReplyTo(null);
+      setSending(true);
+      // Um arquivo que falha nao derruba os outros; a legenda vai no primeiro que sair de verdade.
+      let captionLeft = caption;
+      const failed = [];
+      for (const item of queue) {
+        try {
+          if (item.kind === "image") await sendImage(item.file, captionLeft);
+          else {
+            const result = await sendMediaFile(item.file, call, captionLeft, { asAudio: item.asAudio });
+            if (result?.trimmed) setToast?.(`"${item.name}": mandei só o começo (${result.video ? "3" : "5"} minutos).`);
+          }
+          captionLeft = "";
+        } catch (error) {
+          failed.push(`"${item.name}": ${error.message || "não deu para mandar."}`);
+        }
+      }
+      if (captionLeft.trim()) sendChat(captionLeft);
+      if (failed.length) setToast?.(failed.length === 1 ? failed[0] : `${failed.length} arquivos não foram: ${failed[0]}`);
+      queue.forEach((item) => item.url && URL.revokeObjectURL(item.url));
+      setSending(false);
+      return;
+    }
+    if (!text.trim()) return;
+    sendChat(text, { replyTo });
+    setText("");
+    setReplyTo(null);
   };
 
   const onPaste = (event) => {
     const files = [...(event.clipboardData?.files || [])];
-    if (files.some((file) => file.type?.startsWith("image/"))) {
+    if (files.length) {
       event.preventDefault();
-      sendImages(files);
+      addFiles(files);
+    }
+  };
+
+  // Seta para cima com a caixa vazia: edita a sua ultima mensagem (igual ao Discord).
+  const editLast = () => {
+    const last = [...share.chat].reverse().find((message) => !message.system && isMine(message));
+    if (last) setEditing({ id: last.id, text: last.text || "" });
+  };
+  const saveEdit = () => {
+    if (!editing) return;
+    const original = share.chat.find((message) => message.id === editing.id);
+    const clean = editing.text.trim();
+    if (original && clean !== (original.text || "")) {
+      if (!clean && !original.attachment) deleteChat(original.id);
+      else editChat(original.id, clean);
+    }
+    setEditing(null);
+    inputRef.current?.focus();
+  };
+  const remove = (event, ids) => {
+    // Shift + clique apaga na hora; sem Shift pede confirmacao.
+    if (event.shiftKey || confirmDelete === ids[0]) {
+      ids.forEach((id) => deleteChat(id));
+      setConfirmDelete("");
+    } else {
+      setConfirmDelete(ids[0]);
     }
   };
 
@@ -1464,7 +1679,7 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
       className={`rmChat ${dragging ? "dragging" : ""}`}
       onDragOver={(e) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
-      onDrop={(e) => { e.preventDefault(); setDragging(false); sendImages(e.dataTransfer.files); }}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files); }}
     >
       <div className="rmColHead">
         <ChatsCircle size={15} weight="fill" /> Chat da sala
@@ -1472,42 +1687,96 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
       </div>
       <div className="rmChatList" ref={listRef}>
         {share.chat.length === 0 && <p className="ssMuted small rmChatEmpty">Nenhuma mensagem ainda.</p>}
-        {share.chat.map((message) => {
+        {items.map((message) => {
           if (message.system) return <div key={message.id} className="rmChatSystem">{message.text}</div>;
           const author = membersById.get(message.from);
-          const mine = message.from === share.me || (message.clientId && message.clientId === me);
+          const mine = isMine(message);
           const mentioned = !mine && mentionsName(message.text, meName);
+          const ids = message.images ? message.images.map((item) => item.id) : [message.id];
+          const isEditing = editing?.id === message.id;
           return (
-            <div key={message.id} className={`rmChatMsg ${mine ? "mine" : ""} ${mentioned ? "mention" : ""}`} onMouseLeave={() => confirmDelete === message.id && setConfirmDelete("")}>
-              <span className="rmChatActions">
-                <button onClick={() => { setReplyTo(message); inputRef.current?.focus(); }} title="Responder" aria-label="Responder"><ArrowBendUpLeft size={14} /></button>
-                {mine && (
-                  confirmDelete === message.id
-                    ? <button className="danger wide" onClick={() => { deleteChat(message.id); setConfirmDelete(""); }}>Apagar?</button>
-                    : <button className="danger" onClick={() => setConfirmDelete(message.id)} title="Apagar a mensagem" aria-label="Apagar a mensagem"><Trash size={14} /></button>
-                )}
-              </span>
-              <button className="rmChatAvatar" onClick={() => author && onOpenProfile(author)} disabled={!author} aria-label={`Perfil de ${message.name}`}>
-                <Avatar name={message.name} seed={author?.clientId || message.name} profile={author?.profile} size={28} />
-              </button>
+            <div
+              key={message.id}
+              className={`rmChatMsg ${mine ? "mine" : ""} ${mentioned ? "mention" : ""} ${message.continued ? "cont" : ""}`}
+              onMouseLeave={() => confirmDelete === ids[0] && setConfirmDelete("")}
+            >
+              {!isEditing && (
+                <span className="rmChatActions">
+                  <button onClick={() => { setReplyTo(message); inputRef.current?.focus(); }} title="Responder" aria-label="Responder"><ArrowBendUpLeft size={14} /></button>
+                  {mine && <button onClick={() => setEditing({ id: message.id, text: message.text || "" })} title="Editar (ou ↑ com a caixa vazia)" aria-label="Editar a mensagem"><PencilSimple size={14} /></button>}
+                  {mine && (
+                    confirmDelete === ids[0]
+                      ? <button className="danger wide" onClick={(e) => remove(e, ids)}>Apagar?</button>
+                      : <button className="danger" onClick={(e) => remove(e, ids)} title="Apagar (Shift + clique apaga direto)" aria-label="Apagar a mensagem"><Trash size={14} /></button>
+                  )}
+                </span>
+              )}
+              {message.continued ? (
+                <time className="rmChatSideTime">{new Date(message.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time>
+              ) : (
+                <button className="rmChatAvatar" onClick={() => author && onOpenProfile(author)} disabled={!author} aria-label={`Perfil de ${message.name}`}>
+                  <Avatar name={message.name} seed={author?.clientId || message.name} profile={author?.profile} size={28} />
+                </button>
+              )}
               <div className="rmChatContent">
-                <span className="rmChatMeta"><b>{message.name}</b> <time>{new Date(message.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time></span>
+                {!message.continued && <span className="rmChatMeta"><b>{message.name}</b> <time>{new Date(message.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time></span>}
                 {message.replyTo && (
                   <span className="rmChatQuote"><ArrowBendUpLeft size={11} /> <b>{message.replyTo.name}</b> {message.replyTo.text}</span>
                 )}
-                {message.text && <ChatText text={message.text} names={memberNames} />}
-                {message.attachment?.kind === "image" && <ImageAttachment attachment={message.attachment} onOpen={setLightbox} />}
+                {isEditing ? (
+                  <div className="rmEditBox">
+                    <input
+                      autoFocus
+                      value={editing.text}
+                      maxLength={500}
+                      onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") { e.preventDefault(); saveEdit(); }
+                        if (e.key === "Escape") { e.preventDefault(); setEditing(null); inputRef.current?.focus(); }
+                      }}
+                    />
+                    <small>Esc para cancelar · Enter para salvar</small>
+                  </div>
+                ) : (
+                  message.text && <div className="rmChatTextWrap"><ChatText text={message.text} names={memberNames} />{message.edited && <em className="rmEdited">(editada)</em>}</div>
+                )}
+                {message.images && (
+                  <div className={`rmImageGrid n${Math.min(message.images.length, 4)}`}>
+                    {message.images.map((item) => <ImageAttachment key={item.id} attachment={item.attachment} onOpen={openImage} />)}
+                  </div>
+                )}
                 {message.attachment?.kind === "sound" && <SoundAttachment attachment={message.attachment} mine={mine} setToast={setToast} call={call} />}
+                {message.attachment?.kind === "video" && <VideoAttachment attachment={message.attachment} setToast={setToast} call={call} />}
               </div>
             </div>
           );
         })}
       </div>
-      {dragging && <div className="rmDropHint"><ImageSquare size={30} /> Solte a imagem para mandar</div>}
+      {dragging && <div className="rmDropHint"><ImageSquare size={30} /> Solte para anexar</div>}
       {replyTo && (
         <div className="rmReplyBar">
           <ArrowBendUpLeft size={13} /> <span>Respondendo <b>{replyTo.name}</b>{replyTo.text ? `: ${replyTo.text}` : ""}</span>
           <button onClick={() => setReplyTo(null)} aria-label="Cancelar resposta"><X size={13} /></button>
+        </div>
+      )}
+      {pending.length > 0 && (
+        <div className="rmPending">
+          {pending.map((item) => (
+            <div key={item.id} className="rmPendingItem" title={item.name}>
+              {item.kind === "image" ? <img src={item.url} alt="" /> : item.video ? <video src={item.url} muted /> : <span className="rmPendingIcon"><FileAudio size={22} /></span>}
+              {item.video ? (
+                <button
+                  className={`rmPendingMode ${item.asAudio ? "audio" : ""}`}
+                  onClick={() => setPending((current) => current.map((entry) => (entry.id === item.id ? { ...entry, asAudio: !entry.asAudio } : entry)))}
+                  title="Clique para trocar: mandar o vídeo ou só o áudio dele"
+                >
+                  {item.asAudio ? "Só o áudio" : "Vídeo"}
+                </button>
+              ) : <small>{item.name}</small>}
+              <button className="rmPendingRemove" onClick={() => removePending(item.id)} aria-label={`Tirar ${item.name}`}><X size={11} weight="bold" /></button>
+            </div>
+          ))}
+          <span className="rmPendingHint">Escreva uma legenda (opcional) e aperte Enter · Esc cancela</span>
         </div>
       )}
       {mentionOptions.length > 0 && (
@@ -1521,40 +1790,29 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
       )}
       <form className="rmChatInput" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="rmAttachWrap">
-          <button type="button" className="ssIconBtn" onClick={() => setMenu((value) => !value)} aria-label="Anexar" title="Mandar imagem ou som" disabled={sending}>
+          <button type="button" className="ssIconBtn" onClick={() => setMenu((value) => !value)} aria-label="Anexar" title="Mandar imagem, áudio, vídeo ou som" disabled={sending}>
             {sending ? <span className="ssSpinner tiny" /> : <PlusCircle size={19} weight="fill" />}
           </button>
           {menu && (
             <div className="rmAttachMenu" onMouseLeave={() => setMenu(false)}>
-              <button type="button" onClick={() => { setMenu(false); fileRef.current?.click(); }}><ImageSquare size={16} /> Imagem</button>
+              <button type="button" onClick={() => { setMenu(false); fileRef.current?.click(); }}><ImageSquare size={16} /> Imagens</button>
               <button type="button" onClick={() => { setMenu(false); setSoundPicker(true); }}><MusicNotes size={16} /> Som do soundboard</button>
               <button type="button" onClick={() => { setMenu(false); audioFileRef.current?.click(); }}><FileAudio size={16} /> Áudio ou vídeo do PC (até 5 min)</button>
               <button type="button" onClick={() => { setMenu(false); setRecording(true); }}><Microphone size={16} /> Gravar mensagem de voz</button>
             </div>
           )}
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { sendImages(e.target.files); e.target.value = ""; }} />
-          <input
-            ref={audioFileRef}
-            type="file"
-            accept="audio/*,video/*"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (!file) return;
-              setSending(true);
-              sendMediaFile(file, call)
-                .then((result) => { if (result?.trimmed) setToast?.("Mandei só os 5 primeiros minutos."); })
-                .catch((error) => setToast?.(error.message))
-                .finally(() => setSending(false));
-            }}
-          />
+          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+          <input ref={audioFileRef} type="file" accept="audio/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
         </div>
         {recording ? (
           <VoiceRecorder
             setToast={setToast}
             onCancel={() => setRecording(false)}
-            onSend={(blob, duration) => { setRecording(false); sendAudio(blob, { name: "Mensagem de voz", voice: true, duration }); }}
+            onSend={(blob, duration) => {
+              setRecording(false);
+              setSending(true);
+              sendAudioBlob(blob, { name: "Mensagem de voz", voice: true, duration }).catch((error) => setToast?.(error.message)).finally(() => setSending(false));
+            }}
           />
         ) : (
           <>
@@ -1565,13 +1823,17 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
               onPaste={onPaste}
               onKeyDown={(e) => {
                 if ((e.key === "Tab" || e.key === "Enter") && mentionOptions.length) { e.preventDefault(); pickMention(mentionOptions[0]); }
-                else if (e.key === "Escape" && replyTo) setReplyTo(null);
+                else if (e.key === "ArrowUp" && !text && !pending.length) { e.preventDefault(); editLast(); }
+                else if (e.key === "Escape") {
+                  if (pending.length) clearPending();
+                  else if (replyTo) setReplyTo(null);
+                }
               }}
-              placeholder={replyTo ? `Responder ${replyTo.name}` : `Conversar na ${share.room?.name || "sala"}`}
+              placeholder={pending.length ? "Legenda (opcional)" : replyTo ? `Responder ${replyTo.name}` : `Conversar na ${share.room?.name || "sala"}`}
               maxLength={500}
             />
-            {text.trim() ? (
-              <button type="submit" className="ssIconBtn" aria-label="Enviar"><PaperPlaneRight size={17} weight="fill" /></button>
+            {text.trim() || pending.length ? (
+              <button type="submit" className="ssIconBtn" aria-label="Enviar" disabled={sending}><PaperPlaneRight size={17} weight="fill" /></button>
             ) : (
               <button type="button" className="ssIconBtn" onClick={() => setRecording(true)} title="Gravar mensagem de voz (até 5 min)" aria-label="Gravar mensagem de voz" disabled={sending}><Microphone size={17} weight="fill" /></button>
             )}
@@ -1579,7 +1841,7 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
         )}
       </form>
       {soundPicker && <SoundPicker sounds={sounds} onClose={() => setSoundPicker(false)} setToast={setToast} call={call} />}
-      {lightbox && <Lightbox attachment={lightbox} onClose={() => setLightbox(null)} setToast={setToast} />}
+      {viewer >= 0 && gallery[viewer] && <Lightbox key={viewer} items={gallery} index={viewer} onIndex={setViewer} onClose={() => setViewer(-1)} setToast={setToast} />}
     </aside>
   );
 }
@@ -1696,6 +1958,55 @@ function ChatPeek({ share, onOpen }) {
   );
 }
 
+// Largura do chat e da lista de pessoas: arraste a divisoria (fica salvo). Dois cliques voltam ao padrao.
+const ROOM_PANELS_KEY = "vozlab.roomPanels";
+const PANEL_LIMITS = { members: [170, 380, 230], chat: [240, 560, 300] };
+function clampPanel(part, value) {
+  const [min, max, fallback] = PANEL_LIMITS[part];
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(Math.min(max, Math.max(min, number))) : fallback;
+}
+function readPanels() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ROOM_PANELS_KEY) || "{}");
+    return { members: clampPanel("members", saved.members ?? PANEL_LIMITS.members[2]), chat: clampPanel("chat", saved.chat ?? PANEL_LIMITS.chat[2]) };
+  } catch {
+    return { members: PANEL_LIMITS.members[2], chat: PANEL_LIMITS.chat[2] };
+  }
+}
+
+function PanelResizer({ part, side, width, onChange }) {
+  const start = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    // Parte da largura que aparece de verdade (em janela pequena o CSS pode limitar a escolhida).
+    const shown = parseFloat(getComputedStyle(event.currentTarget)[side]);
+    const base = Number.isFinite(shown) && shown > 0 ? Math.min(width, shown) : width;
+    document.body.classList.add("resizingSidebar");
+    // membros: arrastar para a direita aumenta; chat: arrastar para a esquerda aumenta
+    const widthAt = (e) => clampPanel(part, base + (side === "left" ? e.clientX - startX : startX - e.clientX));
+    const move = (e) => onChange(widthAt(e), false);
+    const up = (e) => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.classList.remove("resizingSidebar");
+      onChange(widthAt(e), true);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  return (
+    <div
+      className={`rmResizer ${side}`}
+      onMouseDown={start}
+      onDoubleClick={() => onChange(PANEL_LIMITS[part][2], true)}
+      title="Arraste para mudar a largura (dois cliques: padrão)"
+      aria-hidden="true"
+    />
+  );
+}
+
 function RoomView({ share, setToast, sounds, call }) {
   const detail = useDetailMode();
   const [picker, setPicker] = useState(false);
@@ -1704,6 +2015,14 @@ function RoomView({ share, setToast, sounds, call }) {
     setLayout((current) => {
       const next = { ...current, [part]: !current[part] };
       try { localStorage.setItem(ROOM_LAYOUT_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+  const [panels, setPanels] = useState(readPanels);
+  const changePanel = (part) => (width, persist) => {
+    setPanels((current) => {
+      const next = { ...current, [part]: width };
+      if (persist) { try { localStorage.setItem(ROOM_PANELS_KEY, JSON.stringify(next)); } catch {} }
       return next;
     });
   };
@@ -1725,7 +2044,7 @@ function RoomView({ share, setToast, sounds, call }) {
   const toggleWatch = (id) => (share.streams[id] ? unwatch(id) : watch(id));
 
   return (
-    <div className="rmRoom">
+    <div className="rmRoom" style={{ "--rm-members-pref": `${panels.members}px`, "--rm-chat-pref": `${panels.chat}px` }}>
       <header className="rmTop">
         <div className="rmTopTitle">
           <Hash size={20} weight="bold" />
@@ -1751,6 +2070,8 @@ function RoomView({ share, setToast, sounds, call }) {
       </header>
 
       <div className="rmBody" style={{ gridTemplateColumns: [layout.members && "var(--rm-members-w)", "minmax(0, 1fr)", layout.chat && "var(--rm-chat-w)"].filter(Boolean).join(" ") }}>
+        {layout.members && <PanelResizer part="members" side="left" width={panels.members} onChange={changePanel("members")} />}
+        {layout.chat && <PanelResizer part="chat" side="right" width={panels.chat} onChange={changePanel("chat")} />}
         {layout.members && (
         <aside className="rmMembers">
           {live.length > 0 && (

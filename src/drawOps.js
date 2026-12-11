@@ -2,12 +2,19 @@
 // cair no mesmo lugar no app de quem assiste e na tela de verdade de quem transmite.
 // Este arquivo so limpa/valida as operacoes e aplica na lista de itens (sem React, sem rede): da para testar sozinho.
 
-export const DRAW_MS = 20000; // desenho e texto somem 20 s depois da ultima mudanca
+export const DRAW_MS = 5000; // desenho, texto, seta e figurinha somem 5 s depois da ultima mudanca (nao atrapalhar)
 export const IMAGE_MS = 3000; // imagem some 3 s depois de solta (arrastando, ela fica)
+export const LASER_MS = 1200; // o laser some logo que o mouse para
+export const STICKERS = ["😂", "🔥", "💀", "👀", "😱", "👍", "❤️", "🤡", "💯", "🎯"];
 
 export function drawTtl(item) {
-  return item?.kind === "image" ? IMAGE_MS : DRAW_MS;
+  if (item?.kind === "image") return IMAGE_MS;
+  if (item?.kind === "laser") return LASER_MS;
+  return DRAW_MS;
 }
+
+// Itens que da para arrastar depois de colocados.
+export const MOVABLE = new Set(["text", "image", "sticker"]);
 export const MAX_STROKE_POINTS = 400;
 export const MAX_TEXT = 120;
 export const MAX_IMAGE_CHARS = 400 * 1024;
@@ -48,6 +55,10 @@ export function cleanDrawOp(raw) {
     }
     return pts.length >= 2 ? { op, id, pts } : null;
   }
+  if (op === "arrow") {
+    const pts = Array.isArray(raw.pts) && raw.pts.length === 4 ? raw.pts.map(unit) : [];
+    return pts.length === 4 && pts.every((value) => value != null) ? { op, id, pts } : null;
+  }
   const x = unit(raw.x);
   const y = unit(raw.y);
   if (x == null || y == null) return null;
@@ -57,6 +68,11 @@ export function cleanDrawOp(raw) {
     const h = size(raw.h);
     if (w && h) Object.assign(out, { w, h });
     return out;
+  }
+  if (op === "laser") return { op, id, x, y };
+  if (op === "sticker") {
+    const emoji = String(raw.emoji || "");
+    return STICKERS.includes(emoji) ? { op, id, x, y, emoji } : null;
   }
   if (op === "text") {
     const text = String(raw.text || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, MAX_TEXT);
@@ -84,7 +100,7 @@ export function applyDrawOp(items, { stream, from, op, at = Date.now() }) {
   const key = `${from}:${op.id}`;
   if (op.op === "remove") return list.filter((item) => !(mine(item) && item.key === key));
   if (op.op === "move") {
-    return list.map((item) => (mine(item) && item.key === key && item.kind !== "stroke"
+    return list.map((item) => (mine(item) && item.key === key && MOVABLE.has(item.kind)
       ? { ...item, x: op.x, y: op.y, ...(op.w && op.h && item.kind === "image" ? { w: op.w, h: op.h } : {}), at }
       : item));
   }

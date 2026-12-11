@@ -1646,8 +1646,10 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 export const LOCAL_CHANGELOGS = {
   "v2.16.0": `### Versão 2.16.0
 
-- **Desenhar na tela de quem transmite:** no botão do rabisco (na barra da tela) abre o modo desenho, com **Desenhar**, **Texto**, **Imagem** e **Limpar**. Quem transmite vê tudo **ao vivo na tela de verdade, por cima do jogo e dos outros apps** (o traço vai aparecendo enquanto você desenha).
-- **Imagem arrastável:** escolha uma imagem (ou Ctrl+V) e arraste. Quem transmite vê a imagem andando na tela dele, como se fosse uma janela. A rodinha do mouse muda o tamanho. A imagem some 3 s depois de soltar; desenhos e textos somem depois de 20 s.
+- **Desenhar na tela de quem transmite:** o botão do rabisco (na barra da tela) abre o modo desenho, com **Desenhar**, **Seta**, **Laser**, **Texto**, **Figurinha**, **Imagem** e **Limpar**. Quem transmite vê tudo **ao vivo na tela de verdade, por cima do jogo e dos outros apps** (o traço vai aparecendo enquanto você desenha).
+- **Laser:** uma bolinha vermelha segue o seu mouse na tela de quem transmite. **Figurinhas:** 😂 🔥 💀 👀 😱 👍 ❤️ 🤡 💯 🎯. **Seta:** arraste do começo até a ponta.
+- **Imagem arrastável:** escolha uma imagem (ou Ctrl+V) e arraste. Quem transmite vê a imagem andando na tela dele, como se fosse uma janela. A rodinha do mouse muda o tamanho. A imagem some 3 s depois de soltar; desenhos, setas, textos e figurinhas somem em 5 s, para não atrapalhar.
+- **Sem duplicar:** o que aparece na tela de quem transmite fica fora da transmissão (Windows 10 2004 ou mais novo), então quem assiste vê só uma cópia, a do app, sem atraso.
 - **Limpar pelo botão direito:** "Limpar desenhos" no menu da tela. Quem assiste apaga o que ele fez; quem transmite apaga tudo da tela dele.
 - **Liga/desliga rápido para quem transmite:** o lápis na barra da sua tela mostra ou esconde desenhos e marcas na sua tela de verdade (vem ligado).
 `,

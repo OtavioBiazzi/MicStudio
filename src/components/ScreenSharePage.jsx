@@ -6,7 +6,7 @@ import {
   Play, Stop, Check, DownloadSimple, MusicNotes, MagnifyingGlass, ImageSquare, PlusCircle, Microphone, FileAudio,
   PictureInPicture, UserCircle, Crosshair, Smiley, ChatCircleDots, Gauge, ArrowBendUpLeft, MagnifyingGlassMinus,
   MagnifyingGlassPlus, PencilSimple, CaretLeft, CaretRight,
-  Waveform, PencilSimpleSlash, Eraser, TextT, Scribble
+  Waveform, PencilSimpleSlash, Eraser, TextT, Scribble, ArrowUpRight, Sticker, Record
 } from "@phosphor-icons/react";
 import { ProfileCard, ProfilePhoto } from "./ProfileCard";
 import { ChatVideoPlayer } from "./ChatVideoPlayer";
@@ -19,7 +19,7 @@ import {
   saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName,
   pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat, sendDraw, clearMyScreenDrawings
 } from "../screenShare";
-import { simplifyPoints, MAX_IMAGE_CHARS } from "../drawOps.js";
+import { simplifyPoints, MAX_IMAGE_CHARS, STICKERS } from "../drawOps.js";
 
 const RADMIN_URL = "https://www.radmin-vpn.com/br/";
 const AVATAR_COLORS = ["#7c5cff", "#ff6b9d", "#2ec4b6", "#ff9f1c", "#4d96ff", "#e056fd", "#6ab04c", "#f0932b"];
@@ -166,7 +166,7 @@ async function shrinkImage(file) {
 
 // Desenhos, textos e imagens em cima da tela (os mesmos que aparecem na tela de verdade de quem transmite).
 // No modo desenho, as suas imagens e textos podem ser arrastados (e a rodinha muda o tamanho da imagem).
-function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize }) {
+export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize }) {
   const [box, setBox] = useState(null);
   const has = items.length > 0;
   useEffect(() => {
@@ -183,15 +183,23 @@ function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize }) {
     return () => window.removeEventListener("resize", measure);
   }, [has, tileRef, view]);
   if (!has || !box) return null;
-  const strokes = items.filter((item) => item.kind === "stroke");
+  const lines = items.filter((item) => item.kind === "stroke" || item.kind === "arrow");
   return (
     <div className="rmDrawLayer" style={box}>
-      {strokes.length > 0 && (
+      {lines.length > 0 && (
         <svg viewBox="0 0 1 1" preserveAspectRatio="none">
-          {strokes.map((item) => <polyline key={item.key} points={item.pts.join(" ")} stroke={avatarColor(item.from)} />)}
+          {lines.map((item) => <polyline key={item.key} points={item.pts.join(" ")} stroke={avatarColor(item.from)} />)}
         </svg>
       )}
-      {items.filter((item) => item.kind !== "stroke").map((item) => {
+      {items.filter((item) => item.kind === "arrow").map((item) => {
+        const [x1, y1, x2, y2] = item.pts;
+        const angle = Math.atan2((y2 - y1) * box.height, (x2 - x1) * box.width);
+        return <span key={`${item.key}-head`} className="rmDrawArrowHead" style={{ left: `${x2 * 100}%`, top: `${y2 * 100}%`, transform: `rotate(${angle}rad)`, "--c": avatarColor(item.from) }} />;
+      })}
+      {items.filter((item) => item.kind === "laser").map((item) => (
+        <span key={item.key} className="rmDrawLaser" style={{ left: `${item.x * 100}%`, top: `${item.y * 100}%` }} />
+      ))}
+      {items.filter((item) => item.kind !== "stroke" && item.kind !== "arrow" && item.kind !== "laser").map((item) => {
         const mine = editable && item.from === me;
         const style = { left: `${item.x * 100}%`, top: `${item.y * 100}%`, "--c": avatarColor(item.from) };
         const grab = mine ? (event) => { if (event.button === 0) { event.stopPropagation(); event.preventDefault(); onGrab(item, event); } } : undefined;
@@ -209,22 +217,31 @@ function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize }) {
             />
           );
         }
+        if (item.kind === "sticker") return <span key={item.key} className={`rmDrawSticker ${mine ? "mine" : ""}`} style={style} onMouseDown={grab}>{item.emoji}</span>;
         return <span key={item.key} className={`rmDrawText ${mine ? "mine" : ""}`} style={style} onMouseDown={grab}>{item.text}</span>;
       })}
     </div>
   );
 }
 
-function DrawToolbar({ tool, onTool, onImage, onClear, onClose }) {
+export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear, onClose }) {
   const fileRef = useRef(null);
   return (
     <div className="rmDrawBar" onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
       <button className={tool === "pen" ? "on" : ""} onClick={() => onTool("pen")} title="Caneta: arraste para desenhar"><Scribble size={16} /> Desenhar</button>
+      <button className={tool === "arrow" ? "on" : ""} onClick={() => onTool("arrow")} title="Seta: arraste do começo até a ponta"><ArrowUpRight size={16} /> Seta</button>
+      <button className={tool === "laser" ? "on" : ""} onClick={() => onTool("laser")} title="Laser: a bolinha vermelha segue o seu mouse na tela dele"><Record size={16} /> Laser</button>
       <button className={tool === "text" ? "on" : ""} onClick={() => onTool("text")} title="Texto: clique onde quer escrever"><TextT size={16} /> Texto</button>
+      <button className={tool === "sticker" ? "on" : ""} onClick={() => onTool("sticker")} title="Figurinha: escolha uma e clique na tela"><Sticker size={16} /> Figurinha</button>
       <button onClick={() => fileRef.current?.click()} title="Imagem: escolha uma (ou Ctrl+V) e arraste para onde quiser. Some 3 s depois de soltar."><ImageSquare size={16} /> Imagem</button>
       <button onClick={onClear} title="Apaga o que você colocou nesta tela"><Eraser size={16} /> Limpar</button>
       <button className="close" onClick={onClose} title="Sair do modo desenho (Esc)"><X size={15} /></button>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onImage(file); }} />
+      {tool === "sticker" && (
+        <div className="rmDrawStickers">
+          {STICKERS.map((emoji) => <button key={emoji} className={emoji === sticker ? "on" : ""} onClick={() => onSticker(emoji)}>{emoji}</button>)}
+        </div>
+      )}
     </div>
   );
 }
@@ -951,6 +968,8 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   const [pingMode, setPingMode] = useState(false);
   const [drawMode, setDrawMode] = useState(false);
   const [drawTool, setDrawTool] = useState("pen");
+  const [sticker, setSticker] = useState(STICKERS[0]);
+  const laserSent = useRef(0);
   const [textDraft, setTextDraft] = useState(null); // { x, y, left, top } enquanto escreve
   const [selection, setSelection] = useState(null); // { left, top, width, height } em px dentro da tela, enquanto arrasta
   const markRef = useRef(null);
@@ -1041,6 +1060,40 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       setTextDraft({ x: point.x, y: point.y, left: event.clientX - tileRect.left, top: event.clientY - tileRect.top });
       return;
     }
+    if (drawTool === "laser") return; // o laser so segue o mouse
+    if (drawTool === "sticker") {
+      sendDraw(member.id, { op: "sticker", id: newDrawId(), x: point.x, y: point.y, emoji: sticker });
+      return;
+    }
+    if (drawTool === "arrow") {
+      const id = newDrawId();
+      let end = { x: point.x, y: point.y };
+      let lastSent = 0;
+      let pendingTimer = null;
+      const flush = () => {
+        clearTimeout(pendingTimer);
+        pendingTimer = null;
+        lastSent = Date.now();
+        const box = point.box;
+        if (Math.hypot((end.x - point.x) * box.width, (end.y - point.y) * box.height) < 12) return;
+        sendDraw(member.id, { op: "arrow", id, pts: [point.x, point.y, end.x, end.y] });
+      };
+      const move = (e) => {
+        const next = videoPointClamped(tileRef.current, e.clientX, e.clientY);
+        if (!next) return;
+        end = { x: next.x, y: next.y };
+        if (Date.now() - lastSent > 60) flush();
+        else if (!pendingTimer) pendingTimer = setTimeout(flush, 60);
+      };
+      const up = () => {
+        window.removeEventListener("mousemove", move);
+        window.removeEventListener("mouseup", up);
+        flush();
+      };
+      window.addEventListener("mousemove", move);
+      window.addEventListener("mouseup", up);
+      return;
+    }
     // Caneta: o traco vai sendo mandado enquanto desenha (quem transmite ve aparecendo ao vivo).
     const id = newDrawId();
     const pts = [point.x, point.y];
@@ -1120,6 +1173,13 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   const submitText = (text) => {
     if (textDraft && text.trim()) sendDraw(member.id, { op: "text", id: newDrawId(), x: textDraft.x, y: textDraft.y, text });
     setTextDraft(null);
+  };
+  const moveLaser = (event) => {
+    if (!drawMode || drawTool !== "laser" || Date.now() - laserSent.current < 33) return;
+    const point = videoPoint(tileRef.current, event.clientX, event.clientY);
+    if (!point) return;
+    laserSent.current = Date.now();
+    sendDraw(member.id, { op: "laser", id: "laser", x: point.x, y: point.y });
   };
   const clearDrawings = () => (own ? clearMyScreenDrawings() : sendDraw(member.id, { op: "clear" }));
   useEffect(() => {
@@ -1227,7 +1287,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       className={`rmTile ${focused ? "focused" : ""} ${idle && !menu && !drawMode ? "idle" : ""} ${pingMode || drawMode ? "pinging" : ""} ${zoomed ? "zoomed" : ""}`}
       onClick={clickTile}
       onMouseDown={startDrag}
-      onMouseMove={wake}
+      onMouseMove={(event) => { wake(); moveLaser(event); }}
       onMouseEnter={wake}
       onMouseLeave={() => { clearTimeout(idleTimer.current); setIdle(false); }}
       onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
@@ -1255,7 +1315,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       )}
       {!hideVideo && <DrawLayer tileRef={tileRef} items={drawings} view={view} me={me} editable={drawMode} onGrab={grabItem} onResize={resizeItem} />}
       {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} view={view} />}
-      {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} />}
+      {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} sticker={sticker} onSticker={setSticker} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} />}
       {textDraft && (
         <input
           className="rmDrawInput"

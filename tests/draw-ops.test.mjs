@@ -58,3 +58,20 @@ test("simplifyPoints drops points that are too close but keeps the last one", ()
   const out = simplifyPoints([0, 0, 0.0005, 0.0005, 0.001, 0.001, 0.5, 0.5]);
   assert.deepEqual(out, [0, 0, 0.5, 0.5]);
 });
+
+test("arrow, laser and sticker ops", () => {
+  assert.deepEqual(cleanDrawOp({ op: "arrow", id: "a", pts: [0.1, 0.1, 0.9, 0.9] }), { op: "arrow", id: "a", pts: [0.1, 0.1, 0.9, 0.9] });
+  assert.equal(cleanDrawOp({ op: "arrow", id: "a", pts: [0.1, 0.1, 0.9] }), null);
+  assert.deepEqual(cleanDrawOp({ op: "laser", id: "laser", x: 0.3, y: 0.4 }), { op: "laser", id: "laser", x: 0.3, y: 0.4 });
+  assert.ok(cleanDrawOp({ op: "sticker", id: "s", x: 0.3, y: 0.4, emoji: "🔥" }));
+  assert.equal(cleanDrawOp({ op: "sticker", id: "s", x: 0.3, y: 0.4, emoji: "<img>" }), null);
+  // seta nao se arrasta depois; figurinha sim
+  let items = applyDrawOp([], { stream: "S", from: "A", op: { op: "arrow", id: "a", pts: [0, 0, 1, 1] } });
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "sticker", id: "s", x: 0.5, y: 0.5, emoji: "🔥" } });
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "move", id: "s", x: 0.1, y: 0.1 } });
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "move", id: "a", x: 0.1, y: 0.1 } });
+  assert.equal(items.find((item) => item.kind === "sticker").x, 0.1);
+  assert.equal(items.find((item) => item.kind === "arrow").x, undefined);
+  // laser some rapido
+  assert.deepEqual(expireDrawings([{ key: "A:laser", kind: "laser", at: 0 }], 1300), []);
+});

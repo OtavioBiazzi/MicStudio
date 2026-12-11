@@ -230,6 +230,8 @@ class AudioEngine:
         self._recorded_frames = 0
         self._recording_limit_frames = 10 * 60 * 48000
         self._recording_lock = threading.Lock()
+        # Som do PC no microfone (pc_passthrough.PcAudioPassthrough): read(frames, rate) -> bloco ou None.
+        self._pc_feed = None
 
     @property
     def running(self) -> bool:
@@ -304,6 +306,9 @@ class AudioEngine:
     def release_time_glitch(self) -> None:
         with self._control_lock:
             self._glitch_command_pending = ("stop", False)
+
+    def set_pc_feed(self, feed) -> None:
+        self._pc_feed = feed
 
     def play_sound(
         self,
@@ -909,6 +914,12 @@ class AudioEngine:
             soundboard_mix, soundboard_local_mix, block_voice = self._read_soundboard_mix(frames)
             voice_bus = np.zeros_like(effected) if block_voice else effected
             mixed = voice_bus + soundboard_mix
+            pc_feed = self._pc_feed
+            if pc_feed is not None:
+                # So vai para o microfone: o som do PC voce ja ouve no seu fone.
+                pc_block = pc_feed.read(frames, self._sample_rate)
+                if pc_block is not None and pc_block.size == mixed.size:
+                    mixed = mixed + pc_block
             processed = hard_clip_for_output(mixed)
             monitor_mix = np.zeros_like(processed)
             if monitor_enabled:

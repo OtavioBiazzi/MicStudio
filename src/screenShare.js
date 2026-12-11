@@ -403,7 +403,7 @@ function handleMessage(message) {
       }
       if (message.member.live && !before?.live && message.member.id !== state.me) {
         systemNotice(`${message.member.name} está ao vivo: ${message.member.live.title}`);
-        api()?.notify?.(`${message.member.name} começou a compartilhar a tela na ${state.room?.name || "sala"}.`);
+        api()?.notify?.(notice(message.member, `${message.member.name} está ao vivo`, `Compartilhando ${message.member.live.title || "a tela"} na ${state.room?.name || "sala"}.`));
         if (wantToWatch.has(message.member.clientId)) watch(message.member.id);
       }
       return;
@@ -417,7 +417,8 @@ function handleMessage(message) {
         const text = message.message.text || "mandou um anexo";
         const mentioned = mentionsName(message.message.text, myName());
         const repliedToMe = message.message.replyTo && state.chat.some((item) => item.id === message.message.replyTo.id && (item.from === state.me || item.clientId === myClientId()));
-        api()?.notify?.(mentioned ? `${message.message.name} marcou você: ${text}` : repliedToMe ? `${message.message.name} respondeu você: ${text}` : `${message.message.name}: ${text}`);
+        const author = memberById(message.message.from);
+        api()?.notify?.(notice(author, mentioned ? `${message.message.name} marcou você` : repliedToMe ? `${message.message.name} respondeu você` : message.message.name, text));
       }
       return;
     case "chatDelete":
@@ -841,6 +842,31 @@ export async function sendAudioBlob(blob, { name = "audio", voice = false, durat
   send({ t: "chat", text: "", attachment: { kind: "sound", name, data, duration: seconds, voice } });
 }
 
+// Audio ou VIDEO do PC para o chat: o servidor de audio converte para MP3 (ate 5 min). Sem o caminho do arquivo
+// (ou com o servidor antigo), audio vai do jeito que esta; video precisa da conversao.
+export async function sendMediaFile(file, call) {
+  if (state.phase !== "room") throw new Error("Entre numa sala primeiro.");
+  const isVideo = file?.type?.startsWith("video/") || /\.(mp4|mkv|mov|webm|avi|wmv|flv|m4v)$/i.test(file?.name || "");
+  const name = String(file?.name || "audio").replace(/\.[^.]+$/, "");
+  const path = window.micfudiddo?.filePath?.(file) || "";
+  if (path && call) {
+    try {
+      const prepared = await call("/api/chat/convert-file", { path });
+      if (prepared?.path) {
+        const data = await readSoundFile(prepared.path, MAX_ATTACHMENT_BYTES);
+        const seconds = Number(prepared.duration) || (await audioDuration(data));
+        send({ t: "chat", text: "", attachment: { kind: "sound", name, data, duration: Math.min(seconds, MAX_VOICE_SECONDS) } });
+        return { trimmed: Boolean(prepared.trimmed) };
+      }
+    } catch (error) {
+      if (isVideo) throw new Error(`Não consegui tirar o áudio desse vídeo: ${error.message}`);
+    }
+  }
+  if (isVideo) throw new Error("Não consegui tirar o áudio desse vídeo.");
+  await sendAudioBlob(file, { name });
+  return { trimmed: false };
+}
+
 export async function saveSoundToDisk(attachment) {
   if (!attachment?.data) throw new Error("Esse som não está mais disponível.");
   return api().saveSound({ name: attachment.name, data: attachment.data });
@@ -968,11 +994,40 @@ function addPing(from, data) {
   const ping = { id: `${from}-${at}-${Math.random().toString(36).slice(2, 7)}`, stream, x, y, from, name: member?.name || "Alguém", at };
   setState((current) => ({ pings: [...(current.pings || []).filter((item) => at - item.at < PING_MS), ping].slice(-12) }));
   setTimeout(() => setState((current) => ({ pings: (current.pings || []).filter((item) => item.id !== ping.id) })), PING_MS);
-  // Quem transmite costuma estar no jogo: um aviso do Windows (no maximo um a cada 8 s).
-  if (stream === state.me && from !== state.me && at - lastPingNotice > 8000) {
-    lastPingNotice = at;
-    api()?.notify?.(`${ping.name} apontou algo na sua tela.`);
+  if (stream === state.me && from !== state.me) {
+    // Na tela de verdade de quem transmite (por cima do jogo), se ele deixou ligado. Funciona com tela inteira.
+    if (state.share?.isScreen && pingOverlayEnabled()) {
+      api()?.pingOverlay?.({ sourceId: state.share.sourceId, x, y, name: ping.name, color: memberColor(member) });
+    }
+    // E um aviso do Windows (no maximo um a cada 8 s).
+    if (at - lastPingNotice > 8000) {
+      lastPingNotice = at;
+      api()?.notify?.(notice(member, `${ping.name} apontou na sua tela`, "Abra a sala para ver onde."));
+    }
   }
+}
+
+// Mostrar as apontadas na tela de verdade (ligado por padrao; o menu da sua tela desliga).
+const PING_OVERLAY_KEY = "vozlab.pingOverlay";
+export function pingOverlayEnabled() {
+  try { return localStorage.getItem(PING_OVERLAY_KEY) !== "off"; } catch { return true; }
+}
+export function setPingOverlayEnabled(on) {
+  try { localStorage.setItem(PING_OVERLAY_KEY, on ? "on" : "off"); } catch {}
+  setState({});
+}
+
+const MEMBER_COLORS = ["#7c5cff", "#ff6b9d", "#2ec4b6", "#ff9f1c", "#4d96ff", "#e056fd", "#6ab04c", "#f0932b"];
+function memberColor(member) {
+  let hash = 0;
+  for (const char of String(member?.id || "")) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return MEMBER_COLORS[hash % MEMBER_COLORS.length];
+}
+
+// Notificacao bonitinha: titulo, texto e a foto de quem mandou (quando for PNG/JPG).
+function notice(member, title, body) {
+  const avatar = member?.profile?.avatar;
+  return { title, body, icon: typeof avatar === "string" && /^data:image\/(png|jpe?g|webp)/.test(avatar) ? avatar : "" };
 }
 
 // Quem assiste: pede a tela de alguem que esta ao vivo.

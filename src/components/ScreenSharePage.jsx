@@ -14,7 +14,8 @@ import {
   leaveRoom, createRoomId, startDiscovery, stopDiscovery, probeRoom, readRecentHosts, forgetRecentHost, readHostPrefs,
   saveHostPrefs, startShare, stopShare, watch, unwatch, setFocus, sendChat, setChatVisible, kickMember, readVolume,
   saveVolume, clearScreenShareError, installScreenShareBridge, REACTIONS, react, sendImage, sendSound, saveSoundToDisk,
-  saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName
+  saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName,
+  pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile
 } from "../screenShare";
 
 const RADMIN_URL = "https://www.radmin-vpn.com/br/";
@@ -801,6 +802,11 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
           <Gauge size={15} /> {quality === "low" ? "Voltar à qualidade automática" : "Qualidade leve (conexão ruim)"}
         </button>
       )}
+      {own && (
+        <button onClick={() => { setPingOverlayEnabled(!pingOverlayEnabled()); onClose(); }} title="Quando alguém apontar na sua tela, a marquinha aparece na sua tela de verdade (por cima do jogo). Só funciona compartilhando a tela inteira.">
+          <Crosshair size={15} /> Mostrar apontadas na minha tela {pingOverlayEnabled() && <Check size={14} weight="bold" className="rmMenuCheck" />}
+        </button>
+      )}
       {own && <button onClick={onTogglePreview}>{previewHidden ? <Eye size={15} /> : <EyeSlash size={15} />} {previewHidden ? "Mostrar a prévia" : "Ocultar a prévia"}</button>}
       {!(own && previewHidden) && <button onClick={onFullscreen}><CornersOut size={15} /> Tela cheia</button>}
       {!(own && previewHidden) && <button onClick={onPopout}><PictureInPicture size={15} /> Abrir em janela fixa</button>}
@@ -1522,7 +1528,7 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
             <div className="rmAttachMenu" onMouseLeave={() => setMenu(false)}>
               <button type="button" onClick={() => { setMenu(false); fileRef.current?.click(); }}><ImageSquare size={16} /> Imagem</button>
               <button type="button" onClick={() => { setMenu(false); setSoundPicker(true); }}><MusicNotes size={16} /> Som do soundboard</button>
-              <button type="button" onClick={() => { setMenu(false); audioFileRef.current?.click(); }}><FileAudio size={16} /> Arquivo de áudio (até 5 min)</button>
+              <button type="button" onClick={() => { setMenu(false); audioFileRef.current?.click(); }}><FileAudio size={16} /> Áudio ou vídeo do PC (até 5 min)</button>
               <button type="button" onClick={() => { setMenu(false); setRecording(true); }}><Microphone size={16} /> Gravar mensagem de voz</button>
             </div>
           )}
@@ -1530,9 +1536,18 @@ function ChatPanel({ share, sounds, setToast, call, onOpenProfile, onHide }) {
           <input
             ref={audioFileRef}
             type="file"
-            accept="audio/*"
+            accept="audio/*,video/*"
             hidden
-            onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) sendAudio(file, { name: file.name.replace(/\.[^.]+$/, "") }); }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              setSending(true);
+              sendMediaFile(file, call)
+                .then((result) => { if (result?.trimmed) setToast?.("Mandei só os 5 primeiros minutos."); })
+                .catch((error) => setToast?.(error.message))
+                .finally(() => setSending(false));
+            }}
           />
         </div>
         {recording ? (

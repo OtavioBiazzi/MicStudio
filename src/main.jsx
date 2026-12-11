@@ -1275,6 +1275,7 @@ function App() {
                 profileAvatarCrop={profileAvatarCrop}
                 profileColor={profileColor}
                 onOpenProfile={() => setUserProfileOpen(true)}
+                onNormalVoice={() => applyVoicePreset(voicePresets.find((voice) => voice.id === "clean"))}
               />
             )}
           />
@@ -1665,6 +1666,12 @@ function App() {
               <svg width="14" height="14" viewBox="0 0 256 256" fill="currentColor"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg>
             </button>
           </div>
+        )}
+        {toast && (
+          <motion.div key="toast" className="toast" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            {toast}
+            <button onClick={() => setToast("")}>OK</button>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

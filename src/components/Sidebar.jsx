@@ -1,4 +1,49 @@
-import React from "react";
+import React, { useEffect } from "react";
+
+// Largura da barra lateral: arraste a borda (de SIDEBAR_MIN a SIDEBAR_MAX). Dois cliques voltam ao padrao.
+export const SIDEBAR_MIN = 200;
+export const SIDEBAR_MAX = 380;
+export const SIDEBAR_DEFAULT = 248;
+const SIDEBAR_KEY = "vozlab.sidebarWidth";
+export function clampSidebar(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, number))) : SIDEBAR_DEFAULT;
+}
+function applySidebarWidth(width) {
+  document.documentElement.style.setProperty("--sidebar-user-width", `${width}px`);
+}
+
+function SidebarResizer() {
+  useEffect(() => {
+    let saved = SIDEBAR_DEFAULT;
+    try { saved = clampSidebar(localStorage.getItem(SIDEBAR_KEY) || SIDEBAR_DEFAULT); } catch {}
+    applySidebarWidth(saved);
+  }, []);
+  const save = (width) => {
+    applySidebarWidth(width);
+    try { localStorage.setItem(SIDEBAR_KEY, String(width)); } catch {}
+  };
+  const start = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    document.body.classList.add("resizingSidebar");
+    // Mede a partir de onde a alca foi pega: um clique sem arrastar nao muda a largura.
+    const sidebar = event.currentTarget.parentElement;
+    const startWidth = sidebar ? sidebar.getBoundingClientRect().width : SIDEBAR_DEFAULT;
+    const startX = event.clientX;
+    const widthAt = (e) => clampSidebar(startWidth + e.clientX - startX);
+    const move = (e) => applySidebarWidth(widthAt(e));
+    const up = (e) => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.classList.remove("resizingSidebar");
+      save(widthAt(e));
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  return <div className="sbResizer" onMouseDown={start} onDoubleClick={() => save(SIDEBAR_DEFAULT)} title="Arraste para mudar a largura (dois cliques: tamanho padrão)" aria-hidden="true" />;
+}
 import { motion } from "framer-motion";
 import {
   MicrophoneStage,
@@ -45,6 +90,7 @@ export function Sidebar({
 }) {
   return (
     <aside className="sidebar">
+      <SidebarResizer />
       <div className="sidebar-logo">
         <div className="logo-icon">
           <svg viewBox="0 0 32 32" fill="none">

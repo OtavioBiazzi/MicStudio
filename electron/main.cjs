@@ -4,6 +4,9 @@ const { spawn } = require("child_process");
 const { backendFailure, waitUntilReady } = require("./backend-status.cjs");
 const { createIntroOpener, createSessionGate } = require("./onboarding.cjs");
 const updaterLib = require("./updater.cjs");
+const { createPingOverlay } = require("./ping-overlay.cjs");
+// Notificacoes do Windows aparecem como "VozLab" (com o icone), e nao "electron.app.VozLab".
+if (process.platform === "win32") app.setAppUserModelId("com.micfudiddo.studio");
 const { runHotkeyNatively, createRepeatGuard } = require("./hotkey-native.cjs");
 const hotkeyRepeatGuard = createRepeatGuard();
 const screenShare = require("./screenshare.cjs");
@@ -1564,15 +1567,44 @@ ipcMain.handle("profile:save-media", async (_event, payload = {}) => {
   return target;
 });
 
-ipcMain.handle("screen:notify", (_event, body) => {
+// Notificacao: aceita texto ou { title, body, icon }. O icone e a foto de quem mandou (se der) ou o do app.
+ipcMain.handle("screen:notify", (_event, payload) => {
   if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused()) return;
   try {
     if (Notification.isSupported()) {
-      const note = new Notification({ title: "VozLab", body: String(body || "").slice(0, 200), silent: true });
+      const { nativeImage } = require("electron");
+      const data = payload && typeof payload === "object" ? payload : { body: payload };
+      let icon = null;
+      if (typeof data.icon === "string" && /^data:image\/(png|jpe?g|webp);base64,/.test(data.icon)) {
+        try {
+          // Corta no meio em quadrado antes de reduzir: foto que nao e quadrada nao fica esticada.
+          const image = nativeImage.createFromDataURL(data.icon);
+          const { width, height } = image.getSize();
+          const side = Math.min(width, height);
+          icon = side > 0
+            ? image.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 96, height: 96, quality: "best" })
+            : null;
+        } catch (_) { icon = null; }
+      }
+      if (!icon || icon.isEmpty()) icon = getIconPath();
+      const note = new Notification({
+        title: String(data.title || "VozLab").slice(0, 80),
+        body: String(data.body || "").slice(0, 200),
+        icon,
+        silent: true
+      });
       note.on("click", () => showMainWindow());
       note.show();
     }
   } catch (_) {}
+});
+
+// "Olha aqui" na tela de verdade de quem transmite (camada transparente que nao pega clique).
+let pingOverlay = null;
+ipcMain.handle("screen:ping-overlay", async (_event, options = {}) => {
+  const { screen } = require("electron");
+  pingOverlay ||= createPingOverlay({ BrowserWindow, screen, desktopCapturer });
+  try { return await pingOverlay.show(options || {}); } catch (_) { return false; }
 });
 
 app.on("second-instance", () => {

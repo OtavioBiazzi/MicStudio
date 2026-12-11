@@ -75,6 +75,7 @@ contextBridge.exposeInMainWorld("micfudiddo", {
     setStatus: (status) => ipcRenderer.invoke("screen:status", status),
     takeCommand: () => ipcRenderer.invoke("screen:take-command"),
     notify: (body) => ipcRenderer.invoke("screen:notify", body),
+    pingOverlay: (options) => ipcRenderer.invoke("screen:ping-overlay", options),
     saveSound: (payload) => ipcRenderer.invoke("screen:save-sound", payload),
     saveImage: (payload) => ipcRenderer.invoke("screen:save-image", payload),
     audioStart: (options) => ipcRenderer.invoke("screen:audio-start", options),
@@ -102,5 +103,6 @@ contextBridge.exposeInMainWorld("micfudiddo", {
       return () => ipcRenderer.removeListener("screen:command", listener);
     }
   },
+  filePath: (file) => { try { return webUtils.getPathForFile(file) || ""; } catch { return ""; } },
   audioPathsFromDrop: (files) => Array.from(files || []).map((file) => webUtils.getPathForFile(file)).filter(Boolean)
 });

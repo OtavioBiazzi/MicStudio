@@ -322,6 +322,18 @@ function createRoomHub({ room, maxMembers = 10, hostAddress = () => localAddress
           broadcast({ t: "chat", message: entry });
           return;
         }
+        case "edit": {
+          // Cada um edita so a propria mensagem (vale depois de reconectar: compara o clientId).
+          const id = String(message.id || "");
+          const entry = chat.find((item) => item.id === id && (item.from === member.id || (item.clientId && item.clientId === member.clientId)));
+          if (!entry) return;
+          const text = String(message.text ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, 500);
+          if (!text && !entry.attachment) return;
+          entry.text = text;
+          entry.edited = true;
+          broadcast({ t: "chatEdit", id, text });
+          return;
+        }
         case "delete": {
           // Cada um apaga so a propria mensagem (vale tambem depois de reconectar: compara o clientId).
           const id = String(message.id || "");

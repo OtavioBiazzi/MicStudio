@@ -441,9 +441,8 @@ export function SoundboardPage({
             <Scissors size={14} weight="bold" /> Clipar ({state.settings?.clipDuration || "30"}s)
           </button>
         )}
+        <PcAudioButton state={state} call={call} setToast={setToast} />
       </div>
-
-      <PcAudioButton state={state} call={call} setToast={setToast} />
 
       <div className="soundboardFilters">
       <div className="categoryPills" ref={pillsRef} aria-label="Abas do Soundboard">

@@ -1644,6 +1644,21 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.17.0": `### Versão 2.17.0
+
+- **Som do PC no microfone:** novo botão **Som do PC** no Soundboard. Tudo o que toca no PC (jogo, vídeo, música, navegador) vai junto com a sua voz para quem está te ouvindo.
+- **Clicar ou segurar:** do lado do botão você escolhe **Clicar liga/desliga** (um clique liga, outro desliga) ou **Segurar para tocar** (só vai enquanto o botão fica apertado).
+- **Tecla própria (opcional):** em Configurações > Atalhos > "Som do PC no microfone". Vem **sem tecla**. Depois de escolher a tecla, dá para deixar em **segurar a tecla para tocar** ou **apertar liga, apertar de novo desliga**. Funciona com o app em segundo plano, dentro do jogo.
+- **Sem eco:** a call do Discord e o próprio VozLab (sua voz, os sons do soundboard e as salas) ficam de fora, então ninguém se ouve de volta e nada sai duplicado.
+- **Volume separado:** em Configurações > Soundboard > "Som do PC no microfone" (padrão 100%). Só muda o que os outros ouvem; no seu fone o som do PC continua igual.
+- Enquanto está ligado, o botão mostra quais apps estão indo para o microfone.
+- Precisa do Windows 10 versão 2004 ou mais novo (o mesmo ajudante de som da gravação do PC e do compartilhar tela).
+- **Imagem fica mais tempo:** a imagem colocada na tela de quem transmite agora some 5 s depois de solta (antes 3 s), igual aos desenhos.
+`,
+  "v2.16.1": `### Versão 2.16.1
+
+- **Imagem fica mais tempo:** a imagem colocada na tela de quem transmite agora some 5 s depois de solta (antes 3 s), igual aos desenhos.
+`,
   "v2.16.0": `### Versão 2.16.0
 
 - **Desenhar na tela de quem transmite:** o botão do rabisco (na barra da tela) abre o modo desenho, com **Desenhar**, **Seta**, **Laser**, **Texto**, **Figurinha**, **Imagem** e **Limpar**. Quem transmite vê tudo **ao vivo na tela de verdade, por cima do jogo e dos outros apps** (o traço vai aparecendo enquanto você desenha).

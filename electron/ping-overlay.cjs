@@ -25,7 +25,7 @@ polyline{fill:none;stroke-width:5px;stroke-linecap:round;stroke-linejoin:round;v
 @keyframes f{0%,80%{opacity:1}100%{opacity:0}}
 </style></head><body><script>
 window.showArea=function(x,y,w,h,name,color){var d=document.createElement("div");d.className="a";d.style.left=((x-w/2)*100)+"%";d.style.top=((y-h/2)*100)+"%";d.style.width=(w*100)+"%";d.style.height=(h*100)+"%";d.style.setProperty("--c",color||"#7c5cff");d.innerHTML="<em></em>";d.querySelector("em").textContent=name||"";if(y-h/2<0.04)d.querySelector("em").style.top="4px";document.body.appendChild(d);setTimeout(function(){d.remove()},4700)};
-var items={},svg=null,DRAW_MS=5000,IMAGE_MS=3000,LASER_MS=1200;
+var items={},svg=null,DRAW_MS=5000,IMAGE_MS=5000,LASER_MS=1200;
 function layer(){if(!svg){svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 1 1");svg.setAttribute("preserveAspectRatio","none");document.body.appendChild(svg)}return svg}
 function drop(k){var it=items[k];if(!it)return;clearTimeout(it.t);it.el.remove();if(it.head)it.head.remove();delete items[k]}
 function touch(k){var it=items[k];if(!it)return;clearTimeout(it.t);it.t=setTimeout(function(){it.el.classList.add("fade");if(it.head)it.head.classList.add("fade");setTimeout(function(){if(items[k]===it)drop(k)},700)},it.kind==="image"?IMAGE_MS:it.kind==="laser"?LASER_MS:DRAW_MS)}

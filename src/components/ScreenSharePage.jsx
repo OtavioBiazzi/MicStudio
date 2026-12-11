@@ -76,6 +76,19 @@ function videoContentBox(video) {
   return { left: rect.left + (rect.width - width) / 2, top: rect.top + (rect.height - height) / 2, width, height, rect };
 }
 
+// Retangulo arrastado (pontos 0..1 da imagem, presos dentro dela) -> centro + tamanho.
+function videoArea(tile, a, b) {
+  const box = videoContentBox(tile?.querySelector("video.rmVideo"));
+  if (!box) return null;
+  const nx = (x) => Math.min(1, Math.max(0, (x - box.left) / box.width));
+  const ny = (y) => Math.min(1, Math.max(0, (y - box.top) / box.height));
+  const x1 = nx(a.x); const x2 = nx(b.x); const y1 = ny(a.y); const y2 = ny(b.y);
+  const w = Math.abs(x2 - x1);
+  const h = Math.abs(y2 - y1);
+  if (w * box.width < 12 || h * box.height < 12) return null;
+  return { x: (x1 + x2) / 2, y: (y1 + y2) / 2, w, h };
+}
+
 function videoPoint(tile, clientX, clientY) {
   const box = videoContentBox(tile?.querySelector("video.rmVideo"));
   if (!box) return null;
@@ -102,7 +115,11 @@ function PingLayer({ tileRef, pings, view }) {
   if (!pings.length || !box) return null;
   return (
     <div className="rmPingLayer" style={box}>
-      {pings.map((ping) => (
+      {pings.map((ping) => ping.w ? (
+        <span key={ping.id} className="rmMark" style={{ left: `${(ping.x - ping.w / 2) * 100}%`, top: `${(ping.y - ping.h / 2) * 100}%`, width: `${ping.w * 100}%`, height: `${ping.h * 100}%`, "--ping": avatarColor(ping.from) }}>
+          <em>{ping.name}</em>
+        </span>
+      ) : (
         <span key={ping.id} className="rmPing" style={{ left: `${ping.x * 100}%`, top: `${ping.y * 100}%`, "--ping": avatarColor(ping.from) }}>
           <i /><i />
           <em>{ping.name}</em>
@@ -805,7 +822,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
         </button>
       )}
       {own && (
-        <button onClick={() => { setPingOverlayEnabled(!pingOverlayEnabled()); onClose(); }} title="Quando alguém apontar na sua tela, a marquinha aparece na sua tela de verdade (por cima do jogo). Só funciona compartilhando a tela inteira.">
+        <button onClick={() => { setPingOverlayEnabled(!pingOverlayEnabled()); onClose(); }} title="Quando alguém apontar na sua tela, a marquinha aparece na sua tela de verdade (por cima do jogo). Funciona com tela inteira ou janela.">
           <Crosshair size={15} /> Mostrar apontadas na minha tela {pingOverlayEnabled() && <Check size={14} weight="bold" className="rmMenuCheck" />}
         </button>
       )}
@@ -822,7 +839,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
   );
 }
 
-function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], audioSources = [], reduced = false, onOpenProfile }) {
+function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], pingNotice = "", audioSources = [], reduced = false, onOpenProfile }) {
   const tileRef = useRef(null);
   const volumeKey = member.clientId || member.id;
   const [volume, setVolume] = useState(() => readVolume(volumeKey));
@@ -831,6 +848,8 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   const [idle, setIdle] = useState(false);
   const [previewHidden, setPreviewHidden] = useState(() => own && readHideOwnPreview());
   const [pingMode, setPingMode] = useState(false);
+  const [selection, setSelection] = useState(null); // { left, top, width, height } em px dentro da tela, enquanto arrasta
+  const markRef = useRef(null);
   const [autoLevel, setAutoLevel] = useState(() => !own && readAutoVolume(member.clientId || member.id));
   // Zoom: rodinha do mouse em cima da tela (na tela em destaque) e arrastar para mover.
   const [view, setView] = useState({ z: 1, x: 0, y: 0 });
@@ -882,6 +901,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focused, stream?.stream, own, previewHidden]);
   const startDrag = (event) => {
+    if (event.button === 0 && (event.altKey || pingMode) && stream?.stream && !(own && previewHidden)) { startMark(event); return; }
     if (!zoomed || event.button !== 0 || event.altKey || pingMode) return;
     const start = { x: event.clientX, y: event.clientY, vx: view.x, vy: view.y, moved: false };
     dragRef.current = start;
@@ -951,7 +971,39 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     if (point) sendPing(member.id, point.x, point.y);
     return Boolean(point);
   };
+  // Alt + arrastar (ou o botao da mira + arrastar): marca uma area. Soltar sem arrastar continua sendo o ping.
+  const startMark = (event) => {
+    event.preventDefault();
+    const start = { x: event.clientX, y: event.clientY };
+    const mark = { start, moved: false };
+    markRef.current = mark;
+    const move = (e) => {
+      if (Math.abs(e.clientX - start.x) + Math.abs(e.clientY - start.y) > 6) mark.moved = true;
+      if (!mark.moved) return;
+      const tileRect = tileRef.current?.getBoundingClientRect();
+      if (!tileRect) return;
+      setSelection({
+        left: Math.min(start.x, e.clientX) - tileRect.left,
+        top: Math.min(start.y, e.clientY) - tileRect.top,
+        width: Math.abs(e.clientX - start.x),
+        height: Math.abs(e.clientY - start.y)
+      });
+    };
+    const up = (e) => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      setSelection(null);
+      if (!mark.moved) return; // o clique cuida do ping
+      const area = videoArea(tileRef.current, start, { x: e.clientX, y: e.clientY });
+      if (area) sendPing(member.id, area.x, area.y, area);
+      setPingMode(false);
+      setTimeout(() => { if (markRef.current === mark) markRef.current = null; }, 0);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
   const clickTile = (event) => {
+    if (markRef.current?.moved) return; // foi uma area marcada, nao um clique
     if (dragRef.current?.moved) return; // foi um arraste do zoom, nao um clique
     if ((event.altKey || pingMode) && mediaStream && !hideVideo) {
       if (pingAt(event.clientX, event.clientY)) setPingMode(false);
@@ -995,7 +1047,9 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       {status === "connecting" && <div className="rmTileWait"><span className="ssSpinner" /> Abrindo a tela de {member.name}...</div>}
       {status === "reconnecting" && <div className="rmTileWait"><span className="ssSpinner" /> A conexão caiu. Reconectando com {member.name}...</div>}
       {status === "live" && stream?.unstable && <div className="rmTileUnstable"><WifiSlash size={14} /> Conexão instável...</div>}
-      {pingMode && <div className="rmPingHint">Clique onde você quer apontar <small>(Esc cancela)</small></div>}
+      {selection && <div className="rmMarkDraft" style={selection} />}
+      {pingMode && <div className="rmPingHint">Clique para apontar ou arraste para marcar uma área <small>(Esc cancela)</small></div>}
+      {!pingMode && pingNotice && <div className="rmPingHint warn">{pingNotice}</div>}
       {status === "error" && <div className="rmTileWait error">{stream.error}</div>}
       <div className="rmTileBar" onClick={(e) => e.stopPropagation()}>
         <span className="rmTileName">
@@ -1020,7 +1074,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
           </button>
         )}
         {mediaStream && !hideVideo && (
-          <button className={`ssIconBtn light ${pingMode ? "on" : ""}`} onClick={() => setPingMode((value) => !value)} title="Apontar na tela: clique e todo mundo que está vendo vê a marquinha (atalho: Alt + clique)" aria-label="Apontar na tela">
+          <button className={`ssIconBtn light ${pingMode ? "on" : ""}`} onClick={() => setPingMode((value) => !value)} title="Apontar na tela: clique para apontar ou arraste para marcar uma área. Todo mundo que está vendo vê (atalho: Alt + clique ou Alt + arrastar)" aria-label="Apontar na tela">
             <Crosshair size={17} />
           </button>
         )}
@@ -1079,6 +1133,7 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
     viewerIds: tile.own ? share.watchers : tile.member.live?.viewers || [],
     members: share.members,
     pings: (share.pings || []).filter((ping) => ping.stream === tile.member.id),
+    pingNotice: share.pingNotice?.stream === tile.member.id ? share.pingNotice.text : "",
     audioSources: tile.own ? share.share?.audioSources || [] : [],
     reduced: tile.own ? Boolean(share.share?.reduced) : false,
     onFocus: setFocus,

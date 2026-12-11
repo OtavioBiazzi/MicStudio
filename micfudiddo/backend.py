@@ -2759,6 +2759,9 @@ class Handler(BaseHTTPRequestHandler):
             return STATE.runtime_snapshot()
         if path == "/api/profiles/foreground":
             return {"process": audio_profiles.foreground_process_name()}
+        if path == "/api/window/rect":
+            # Onde esta a janela que a pessoa transmite (para a marca de "apontar" cair no lugar certo).
+            return audio_profiles.window_rect(data.get("hwnd"))
         if path == "/api/profiles/running":
             return {"programs": audio_profiles.visible_window_processes()}
         if path == "/api/voice/notice-dismiss":

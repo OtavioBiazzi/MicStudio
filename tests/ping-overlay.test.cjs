@@ -1,0 +1,93 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { createPingOverlay, hwndFromSourceId } = require("../electron/ping-overlay.cjs");
+
+function fakeElectron({ displays, sources = [], dpiScale = 1 }) {
+  const windows = [];
+  class BrowserWindow {
+    constructor(options) {
+      this.bounds = { x: options.x, y: options.y, width: options.width, height: options.height };
+      this.calls = [];
+      this.webContents = { isLoading: () => false, executeJavaScript: async (code) => { this.calls.push(code); }, once: () => {} };
+      windows.push(this);
+    }
+    isDestroyed() { return false; }
+    setIgnoreMouseEvents() {}
+    setContentProtection() {}
+    setAlwaysOnTop() {}
+    setVisibleOnAllWorkspaces() {}
+    loadURL() {}
+    setBounds(bounds) { this.bounds = bounds; }
+    showInactive() {}
+    hide() {}
+    destroy() {}
+  }
+  const screen = {
+    getAllDisplays: () => displays,
+    getPrimaryDisplay: () => displays[0],
+    screenToDipRect: (_win, rect) => ({ x: rect.x / dpiScale, y: rect.y / dpiScale, width: rect.width / dpiScale, height: rect.height / dpiScale })
+  };
+  const desktopCapturer = { getSources: async () => sources };
+  return { BrowserWindow, screen, desktopCapturer, windows };
+}
+
+const LEFT = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
+const RIGHT = { id: 2, bounds: { x: 1920, y: 0, width: 2560, height: 1440 } };
+
+test("reads the HWND from a window source id", () => {
+  assert.equal(hwndFromSourceId("window:132456:0"), 132456);
+  assert.equal(hwndFromSourceId("screen:0:0"), null);
+  assert.equal(hwndFromSourceId(""), null);
+});
+
+test("a shared window gets the overlay over the window, in DIP", async () => {
+  const fake = fakeElectron({ displays: [LEFT], dpiScale: 1.5 });
+  const asked = [];
+  const overlay = createPingOverlay({ ...fake, windowRect: async (hwnd) => { asked.push(hwnd); return { ok: true, left: 150, top: 300, right: 1650, bottom: 1200, minimized: false }; } });
+  const result = await overlay.show({ sourceId: "window:777:0", x: 0.5, y: 0.5, name: "Ana" });
+  overlay.destroy();
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(asked, [777]);
+  assert.deepEqual(fake.windows[0].bounds, { x: 100, y: 200, width: 1000, height: 600 });
+});
+
+test("a minimized or closed window says why it did not show", async () => {
+  const fake = fakeElectron({ displays: [LEFT] });
+  let rect = { ok: true, left: -32000, top: -32000, right: -31840, bottom: -31972, minimized: true };
+  const overlay = createPingOverlay({ ...fake, windowRect: async () => rect });
+  assert.deepEqual(await overlay.show({ sourceId: "window:5:0", x: 0.1, y: 0.1 }), { ok: false, reason: "window-minimized" });
+  rect = { ok: false, reason: "window-gone" };
+  assert.deepEqual(await overlay.show({ sourceId: "window:5:0", x: 0.1, y: 0.1 }), { ok: false, reason: "window-gone" });
+  assert.equal(fake.windows.length, 0);
+});
+
+test("full screen share uses display_id, then the screen index when Windows leaves it empty", async () => {
+  let fake = fakeElectron({ displays: [LEFT, RIGHT], sources: [{ id: "screen:0:0", display_id: "1" }, { id: "screen:1:0", display_id: "2" }] });
+  let overlay = createPingOverlay(fake);
+  assert.deepEqual(await overlay.show({ sourceId: "screen:1:0", x: 0.5, y: 0.5 }), { ok: true });
+  assert.deepEqual(fake.windows[0].bounds, RIGHT.bounds);
+  overlay.destroy();
+
+  fake = fakeElectron({ displays: [LEFT, RIGHT], sources: [{ id: "screen:0:0", display_id: "" }, { id: "screen:1:0", display_id: "" }] });
+  overlay = createPingOverlay(fake);
+  assert.deepEqual(await overlay.show({ sourceId: "screen:1:0", x: 0.5, y: 0.5 }), { ok: true });
+  assert.deepEqual(fake.windows[0].bounds, RIGHT.bounds);
+  overlay.destroy();
+});
+
+test("a bad point is refused", async () => {
+  const fake = fakeElectron({ displays: [LEFT] });
+  const overlay = createPingOverlay(fake);
+  assert.deepEqual(await overlay.show({ sourceId: "screen:0:0", x: "a", y: 0.5 }), { ok: false, reason: "bad-point" });
+});
+
+test("an area mark draws a rectangle, a plain ping draws the dot", async () => {
+  const fake = fakeElectron({ displays: [LEFT] });
+  const overlay = createPingOverlay(fake);
+  await overlay.show({ sourceId: "screen:0:0", x: 0.5, y: 0.4, w: 0.2, h: 0.1, name: "Ana", color: "#ff0000" });
+  await overlay.show({ sourceId: "screen:0:0", x: 0.5, y: 0.4, name: "Ana", color: "javascript:alert(1)" });
+  overlay.destroy();
+  const [area, ping] = fake.windows[0].calls;
+  assert.equal(area, 'showArea(0.5, 0.4, 0.2, 0.1, "Ana", "#ff0000")');
+  assert.equal(ping, 'showPing(0.5, 0.4, "Ana", "#7c5cff")');
+});

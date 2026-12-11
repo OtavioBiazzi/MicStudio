@@ -1,6 +1,6 @@
 // "Olha aqui" na tela de verdade de quem transmite: uma camada transparente, por cima de tudo, que nao pega clique
-// nem foco. Mostra a marquinha por ~2,5 s e some. So vale quando a transmissao e de uma tela inteira (a gente sabe
-// onde ela esta); de janela, fica so o aviso do Windows.
+// nem foco. Mostra a marquinha por ~2,5 s e some. Vale para tela inteira (a camada cobre o monitor) e para janela
+// (a camada cobre so a janela: o backend diz onde ela esta). show() devolve { ok, reason } para avisar quem apontou.
 
 const OVERLAY_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:"Segoe UI",sans-serif}
@@ -9,9 +9,13 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .p i+i{animation-delay:.25s}
 .p:after{content:"";position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px #fff,0 0 14px var(--c);animation:f 2.6s ease forwards}
 .p em{position:absolute;left:16px;top:14px;padding:4px 10px;border-radius:8px;background:var(--c);color:#fff;font:800 14px "Segoe UI",sans-serif;font-style:normal;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5);animation:f 2.6s ease forwards}
+.a{position:absolute;box-sizing:border-box;border:4px solid var(--c);border-radius:8px;background:color-mix(in srgb,var(--c) 14%,transparent);box-shadow:0 0 22px var(--c),inset 0 0 12px var(--c);animation:a 4.5s ease forwards}
+.a em{position:absolute;left:-4px;top:-32px;padding:4px 10px;border-radius:8px;background:var(--c);color:#fff;font:800 14px "Segoe UI",sans-serif;font-style:normal;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+@keyframes a{0%{opacity:0;transform:scale(1.05)}8%,85%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes r{from{transform:scale(.3);opacity:1}to{transform:scale(1.7);opacity:0}}
 @keyframes f{0%,80%{opacity:1}100%{opacity:0}}
 </style></head><body><script>
+window.showArea=function(x,y,w,h,name,color){var d=document.createElement("div");d.className="a";d.style.left=((x-w/2)*100)+"%";d.style.top=((y-h/2)*100)+"%";d.style.width=(w*100)+"%";d.style.height=(h*100)+"%";d.style.setProperty("--c",color||"#7c5cff");d.innerHTML="<em></em>";d.querySelector("em").textContent=name||"";if(y-h/2<0.04)d.querySelector("em").style.top="4px";document.body.appendChild(d);setTimeout(function(){d.remove()},4700)};
 window.showPing=function(x,y,name,color){var d=document.createElement("div");d.className="p";d.style.left=(x*100)+"%";d.style.top=(y*100)+"%";d.style.setProperty("--c",color||"#7c5cff");d.innerHTML="<i></i><i></i><em></em>";d.querySelector("em").textContent=name||"";document.body.appendChild(d);setTimeout(function(){d.remove()},2700)};
 </script></body></html>`;
 
@@ -26,21 +30,54 @@ function excludeFromCapture(platform = process.platform, release = require("os")
   return Number.isFinite(build) && build >= 19041;
 }
 
-function createPingOverlay({ BrowserWindow, screen, desktopCapturer }) {
+// "window:132456:0" -> 132456 (no Windows o numero do meio e o HWND da janela).
+function hwndFromSourceId(sourceId) {
+  const match = /^window:(\d+):/.exec(String(sourceId || ""));
+  return match ? Number(match[1]) : null;
+}
+
+function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect = null }) {
   let win = null;
   let hideTimer = null;
+  let hideAt = 0;
 
   async function displayForSource(sourceId) {
-    if (!/^screen:/.test(String(sourceId || ""))) return null;
+    const displays = screen.getAllDisplays();
+    if (displays.length === 1) return displays[0];
+    let sources = [];
     try {
-      const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
-      const source = sources.find((item) => item.id === sourceId);
-      const displays = screen.getAllDisplays();
-      if (source?.display_id) return displays.find((display) => String(display.id) === String(source.display_id)) || null;
-      return displays.length === 1 ? displays[0] : null;
-    } catch {
-      return null;
+      sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
+    } catch {}
+    const index = sources.findIndex((item) => item.id === sourceId);
+    const source = sources[index];
+    const byId = source?.display_id && displays.find((display) => String(display.id) === String(source.display_id));
+    if (byId) return byId;
+    // Plano B (o Windows as vezes nao manda display_id com varios monitores): "screen:N:0" segue a ordem dos monitores.
+    const n = Number(/^screen:(\d+):/.exec(String(sourceId))?.[1]);
+    if (Number.isInteger(n) && displays[n]) return displays[n];
+    if (index >= 0 && displays[index]) return displays[index];
+    return screen.getPrimaryDisplay?.() || displays[0] || null;
+  }
+
+  // Onde a camada vai: o monitor inteiro, ou so a janela transmitida.
+  async function boundsForSource(sourceId) {
+    const id = String(sourceId || "");
+    if (/^screen:/.test(id)) {
+      const display = await displayForSource(id);
+      return display ? { bounds: display.bounds } : { reason: "no-display" };
     }
+    const hwnd = hwndFromSourceId(id);
+    if (!hwnd || typeof windowRect !== "function") return { reason: "unknown-source" };
+    let rect = null;
+    try { rect = await windowRect(hwnd); } catch {}
+    if (!rect?.ok) return { reason: rect?.reason === "window-gone" ? "window-gone" : "window-unknown" };
+    if (rect.minimized) return { reason: "window-minimized" };
+    const physical = { x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top };
+    if (physical.width < 20 || physical.height < 20) return { reason: "window-minimized" };
+    // O backend fala em pixels reais; o Electron posiciona janelas em pixels "logicos" (escala do Windows).
+    let bounds = physical;
+    try { if (typeof screen.screenToDipRect === "function") bounds = screen.screenToDipRect(null, physical); } catch {}
+    return { bounds: { x: Math.round(bounds.x), y: Math.round(bounds.y), width: Math.round(bounds.width), height: Math.round(bounds.height) } };
   }
 
   function ensureWindow(bounds) {
@@ -65,26 +102,37 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer }) {
       win.setAlwaysOnTop(true, "screen-saver");
       win.setVisibleOnAllWorkspaces(true);
       win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(OVERLAY_HTML)}`);
+      // Dois monitores com escalas diferentes: o Windows as vezes reescala a janela ao cria-la no outro monitor.
+      win.setBounds(bounds);
     } else {
       win.setBounds(bounds);
     }
     return win;
   }
 
-  async function show({ sourceId, x, y, name, color }) {
+  async function show({ sourceId, x, y, w, h, name, color }) {
     const px = clamp01(x);
     const py = clamp01(y);
-    if (px == null || py == null) return false;
-    const display = await displayForSource(sourceId);
-    if (!display) return false;
-    const overlay = ensureWindow(display.bounds);
-    const run = () => overlay.webContents.executeJavaScript(`showPing(${px}, ${py}, ${JSON.stringify(String(name || "").slice(0, 40))}, ${JSON.stringify(/^#[0-9a-f]{3,8}$/i.test(color || "") ? color : "#7c5cff")})`).catch(() => {});
+    const pw = clamp01(w);
+    const ph = clamp01(h);
+    const area = pw && ph;
+    if (px == null || py == null) return { ok: false, reason: "bad-point" };
+    const target = await boundsForSource(sourceId);
+    if (!target.bounds) return { ok: false, reason: target.reason };
+    const overlay = ensureWindow(target.bounds);
+    const label = JSON.stringify(String(name || "").slice(0, 40));
+    const tint = JSON.stringify(/^#[0-9a-f]{3,8}$/i.test(color || "") ? color : "#7c5cff");
+    const call = area ? `showArea(${px}, ${py}, ${pw}, ${ph}, ${label}, ${tint})` : `showPing(${px}, ${py}, ${label}, ${tint})`;
+    const run = () => overlay.webContents.executeJavaScript(call).catch(() => {});
     if (overlay.webContents.isLoading()) overlay.webContents.once("did-finish-load", run);
     else run();
     overlay.showInactive();
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => { if (win && !win.isDestroyed()) win.hide(); }, 3000);
-    return true;
+    // Esconde so quando a ultima marca acabou (uma area depois de um ping nao pode sumir antes da hora).
+    const until = Date.now() + (area ? 5000 : 3000);
+    hideAt = Math.max(hideAt, until);
+    hideTimer = setTimeout(() => { hideAt = 0; if (win && !win.isDestroyed()) win.hide(); }, hideAt - Date.now());
+    return { ok: true };
   }
 
   function destroy() {
@@ -96,4 +144,4 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer }) {
   return { show, destroy };
 }
 
-module.exports = { createPingOverlay, excludeFromCapture, OVERLAY_HTML };
+module.exports = { createPingOverlay, excludeFromCapture, hwndFromSourceId, OVERLAY_HTML };

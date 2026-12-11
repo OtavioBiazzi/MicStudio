@@ -1271,8 +1271,13 @@ input[type=range] { touch-action: none; }
 .rmPing em { position: absolute; left: 12px; top: 10px; padding: 2px 7px; border-radius: 6px; background: var(--ping, #7c5cff); color: #fff; font: 800 11px var(--font); font-style: normal; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); animation: rmPingDot 2.4s ease forwards; }
 @keyframes rmPingRing { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 @keyframes rmPingDot { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.rmMark { position: absolute; box-sizing: border-box; border: 3px solid var(--ping, #7c5cff); border-radius: 6px; background: color-mix(in srgb, var(--ping, #7c5cff) 14%, transparent); box-shadow: 0 0 12px var(--ping, #7c5cff); animation: rmMarkFade 4.5s ease forwards; }
+.rmMark em { position: absolute; left: -3px; top: -24px; padding: 2px 7px; border-radius: 6px; background: var(--ping, #7c5cff); color: #fff; font: 800 11px var(--font); font-style: normal; white-space: nowrap; }
+.rmMarkDraft { position: absolute; z-index: 4; box-sizing: border-box; border: 2px dashed #fff; border-radius: 4px; background: rgba(124, 92, 255, .18); pointer-events: none; }
+@keyframes rmMarkFade { 0% { opacity: 0; transform: scale(1.04); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .rmPingHint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, .75); color: #fff; font-size: 12.5px; font-weight: 700; pointer-events: none; }
 .rmPingHint small { font-weight: 500; opacity: .7; }
+.rmPingHint.warn { max-width: 80%; text-align: center; background: rgba(250, 166, 26, .95); color: #1a1a1a; }
 .rmTileUnstable { position: absolute; top: 12px; left: 12px; z-index: 4; display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background: rgba(250, 166, 26, .92); color: #1a1a1a; font-size: 12px; font-weight: 800; pointer-events: none; }
 .rmViewers { display: inline-flex; align-items: center; flex-shrink: 0; }
 .rmViewers > * + * { margin-left: -6px; }

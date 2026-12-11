@@ -1644,6 +1644,14 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.15.0": `### Versão 2.15.0
+
+- **Marcar uma área na tela:** em uma transmissão, segure **Alt e arraste** (ou clique na mira e arraste) para desenhar um retângulo. Todo mundo que está assistindo vê, e quem transmite vê **na tela de verdade, por cima do jogo e dos outros apps**, por alguns segundos. Alt + clique continua sendo o "apontar".
+- **Apontar funciona transmitindo uma janela:** antes a marquinha só aparecia na tela de quem transmite se fosse a tela inteira. Agora aparece em cima da janela transmitida também.
+- **Dois monitores:** a marquinha acha o monitor certo mesmo quando o Windows não informa qual está sendo transmitido.
+- **Avisa quando não aparece:** se a marca não aparecer na tela de quem transmite, quem apontou vê o motivo (janela minimizada, opção desligada, versão antiga...).
+- Jogos em tela cheia exclusiva (alguns jogos antigos) não deixam nada aparecer por cima: use "tela cheia sem bordas" (janela sem borda) no jogo.
+`,
   "v2.14.2": `### Versão 2.14.2
 
 - **Salas não fica mais empurrada para baixo** em telas grandes (o título e as salas ficam no topo, também em "Entrando na sala...").

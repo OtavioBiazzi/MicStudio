@@ -63,6 +63,7 @@ const lobbyState = {
   reconnecting: false,
   reactions: [],
   pings: [], // { id, stream, x, y, from, name, at } — "olha aqui" em cima de uma tela
+  pingNotice: null, // { stream, text, at } — a apontada nao apareceu na tela de verdade de quem transmite (e por que)
   error: ""
 };
 
@@ -961,6 +962,7 @@ function handleSignal(from, data) {
   else if (data.kind === "ended") closeIncoming(from);
   else if (data.kind === "busy") closeIncoming(from, data.reason || "Essa tela está cheia.");
   else if (data.kind === "ping") addPing(from, data);
+  else if (data.kind === "ping-ack") pingAcked(from, data);
   else if (data.kind === "quality") {
     const peer = outgoing.get(from);
     if (peer) setPeerFloor(peer, data.mode === "low" ? LOW_QUALITY_LEVEL : 0);
@@ -982,6 +984,7 @@ function setPeerFloor(peer, floor) {
 // Vai pelo canal de sinal (funciona mesmo se o host da sala estiver numa versao antiga). Todo mundo recebe; so
 // aparece para quem esta vendo aquela tela (ou para quem esta transmitindo).
 export const PING_MS = 2400;
+export const MARK_MS = 4500; // area marcada fica mais tempo que o ping
 let lastPingAt = 0;
 let lastPingNotice = 0;
 
@@ -990,7 +993,15 @@ function clamp01(value) {
   return Number.isFinite(number) ? Math.min(1, Math.max(0, number)) : null;
 }
 
-export function sendPing(streamId, x, y) {
+// Ponto (x, y) ou area: x, y = centro e area.w/area.h = tamanho (0..1). Versoes antigas ignoram w/h e mostram um
+// ping no centro da area.
+function areaSize(area) {
+  const w = clamp01(area?.w);
+  const h = clamp01(area?.h);
+  return w && h ? { w, h } : null;
+}
+
+export function sendPing(streamId, x, y, area = null) {
   if (state.phase !== "room" || !streamId) return false;
   const px = clamp01(x);
   const py = clamp01(y);
@@ -998,11 +1009,55 @@ export function sendPing(streamId, x, y) {
   const now = Date.now();
   if (now - lastPingAt < 350) return false; // sem spam
   lastPingAt = now;
-  addPing(state.me, { stream: streamId, x: px, y: py });
+  const size = areaSize(area);
+  addPing(state.me, { stream: streamId, x: px, y: py, ...size });
   for (const member of state.members) {
-    if (member.id !== state.me) signal(member.id, { kind: "ping", stream: streamId, x: px, y: py });
+    if (member.id !== state.me) signal(member.id, { kind: "ping", stream: streamId, x: px, y: py, ...size });
+  }
+  // Quem transmite responde dizendo se a marca apareceu na tela dele. Sem resposta = versao antiga (ate a 2.14.2).
+  if (streamId !== state.me) {
+    clearTimeout(pendingAcks.get(streamId));
+    pendingAcks.set(streamId, setTimeout(() => {
+      pendingAcks.delete(streamId);
+      const owner = memberById(streamId);
+      showPingNotice(streamId, `Não deu para saber se a marca apareceu na tela de ${owner?.name || "quem transmite"}. Talvez a versão do VozLab dele esteja desatualizada.`);
+    }, PING_ACK_MS));
   }
   return true;
+}
+
+const PING_ACK_MS = 4000;
+const pendingAcks = new Map();
+let pingNoticeTimer = null;
+
+// Texto para quem apontou quando a marca nao apareceu na tela de verdade de quem transmite.
+export function pingFailureText(reason, name = "Ele") {
+  switch (reason) {
+    case "off": return `${name} desligou "Mostrar apontadas na minha tela". Só aparece aqui no app.`;
+    case "window-minimized": return `A janela que ${name} transmite está minimizada. A marca não apareceu na tela dele.`;
+    case "window-gone": return `A janela que ${name} transmite foi fechada. A marca não apareceu na tela dele.`;
+    case "no-display": return `Não deu para achar o monitor que ${name} transmite. A marca não apareceu na tela dele.`;
+    case "no-app": return `${name} está usando o VozLab pelo navegador. A marca só aparece no app instalado.`;
+    default: return `A marca não apareceu na tela de ${name}.`;
+  }
+}
+
+function showPingNotice(stream, text) {
+  clearTimeout(pingNoticeTimer);
+  setState({ pingNotice: { stream, text, at: Date.now() } });
+  pingNoticeTimer = setTimeout(() => setState({ pingNotice: null }), 5000);
+}
+
+function pingAcked(from, data) {
+  if (String(data?.stream || "") !== from) return; // so quem transmite responde pela propria tela
+  clearTimeout(pendingAcks.get(from));
+  pendingAcks.delete(from);
+  if (data.ok) {
+    if (state.pingNotice?.stream === from) setState({ pingNotice: null });
+    return;
+  }
+  const owner = memberById(from);
+  showPingNotice(from, pingFailureText(String(data.reason || ""), owner?.name || "Quem transmite"));
 }
 
 function addPing(from, data) {
@@ -1012,18 +1067,26 @@ function addPing(from, data) {
   if (x == null || y == null || !stream) return;
   const member = memberById(from);
   const at = Date.now();
-  const ping = { id: `${from}-${at}-${Math.random().toString(36).slice(2, 7)}`, stream, x, y, from, name: member?.name || "Alguém", at };
-  setState((current) => ({ pings: [...(current.pings || []).filter((item) => at - item.at < PING_MS), ping].slice(-12) }));
-  setTimeout(() => setState((current) => ({ pings: (current.pings || []).filter((item) => item.id !== ping.id) })), PING_MS);
+  const size = areaSize(data);
+  const ms = size ? MARK_MS : PING_MS;
+  const ping = { id: `${from}-${at}-${Math.random().toString(36).slice(2, 7)}`, stream, x, y, ...size, from, name: member?.name || "Alguém", at, ms };
+  setState((current) => ({ pings: [...(current.pings || []).filter((item) => at - item.at < (item.ms || PING_MS)), ping].slice(-12) }));
+  setTimeout(() => setState((current) => ({ pings: (current.pings || []).filter((item) => item.id !== ping.id) })), ms);
   if (stream === state.me && from !== state.me) {
-    // Na tela de verdade de quem transmite (por cima do jogo), se ele deixou ligado. Funciona com tela inteira.
-    if (state.share?.isScreen && pingOverlayEnabled()) {
-      api()?.pingOverlay?.({ sourceId: state.share.sourceId, x, y, name: ping.name, color: memberColor(member) });
+    // Na tela de verdade de quem transmite (por cima do jogo), se ele deixou ligado. Tela inteira ou janela.
+    // Responde para quem apontou se apareceu ou nao (e por que), para ninguem ficar no escuro.
+    const ack = (result) => signal(from, { kind: "ping-ack", stream, ok: Boolean(result?.ok), reason: result?.reason || "" });
+    if (!pingOverlayEnabled()) ack({ ok: false, reason: "off" });
+    else if (!api()?.pingOverlay || !state.share) ack({ ok: false, reason: "no-app" });
+    else {
+      Promise.resolve(api().pingOverlay({ sourceId: state.share.sourceId, x, y, ...size, name: ping.name, color: memberColor(member) }))
+        .then((result) => ack(result === true ? { ok: true } : result))
+        .catch(() => ack({ ok: false, reason: "error" }));
     }
     // E um aviso do Windows (no maximo um a cada 8 s).
     if (at - lastPingNotice > 8000) {
       lastPingNotice = at;
-      api()?.notify?.(notice(member, `${ping.name} apontou na sua tela`, "Abra a sala para ver onde."));
+      api()?.notify?.(notice(member, `${ping.name} ${size ? "marcou uma área" : "apontou"} na sua tela`, "Abra a sala para ver onde."));
     }
   }
 }

@@ -1682,8 +1682,11 @@ ipcMain.handle("screen:notify", (_event, payload) => {
 let pingOverlay = null;
 ipcMain.handle("screen:ping-overlay", async (_event, options = {}) => {
   const { screen } = require("electron");
-  pingOverlay ||= createPingOverlay({ BrowserWindow, screen, desktopCapturer });
-  try { return await pingOverlay.show(options || {}); } catch (_) { return false; }
+  pingOverlay ||= createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect: async (hwnd) => {
+    const response = await fetch(`${API}/api/window/rect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hwnd }) });
+    return response.ok ? response.json() : null;
+  } });
+  try { return await pingOverlay.show(options || {}); } catch (_) { return { ok: false, reason: "error" }; }
 });
 
 app.on("second-instance", () => {

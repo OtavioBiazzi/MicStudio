@@ -1,0 +1,77 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cleanDrawOp, applyDrawOp, expireDrawings, simplifyPoints, DRAW_MS, IMAGE_MS } from "../src/drawOps.js";
+
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+
+test("cleanDrawOp keeps good ops and refuses bad ones", () => {
+  assert.deepEqual(cleanDrawOp({ op: "stroke", id: "a1", pts: [0.1, 0.2, 2, -1] }), { op: "stroke", id: "a1", pts: [0.1, 0.2, 1, 0] });
+  assert.equal(cleanDrawOp({ op: "stroke", id: "a1", pts: [0.1, "x"] }), null);
+  assert.equal(cleanDrawOp({ op: "stroke", id: "../x", pts: [0, 0] }), null);
+  assert.deepEqual(cleanDrawOp({ op: "text", id: "t", x: 0.5, y: 0.5, text: "  oi\nali  " }), { op: "text", id: "t", x: 0.5, y: 0.5, text: "oi ali" });
+  assert.equal(cleanDrawOp({ op: "text", id: "t", x: 0.5, y: 0.5, text: "   " }), null);
+  assert.ok(cleanDrawOp({ op: "image", id: "i", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src: PNG }));
+  assert.equal(cleanDrawOp({ op: "image", id: "i", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src: "https://evil/x.png" }), null);
+  assert.equal(cleanDrawOp({ op: "image", id: "i", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src: "data:text/html;base64,AAAA" }), null);
+  assert.equal(cleanDrawOp({ op: "explode", id: "i" }), null);
+  assert.deepEqual(cleanDrawOp({ op: "clear", id: "whatever" }), { op: "clear" });
+});
+
+test("each person only moves or removes their own items", () => {
+  let items = [];
+  items = applyDrawOp(items, { stream: "S", from: "A", op: cleanDrawOp({ op: "image", id: "i", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src: PNG }), at: 1 });
+  items = applyDrawOp(items, { stream: "S", from: "B", op: { op: "move", id: "i", x: 0.1, y: 0.1 }, at: 2 });
+  assert.equal(items[0].x, 0.5);
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "move", id: "i", x: 0.1, y: 0.2, w: 0.4, h: 0.4 }, at: 3 });
+  assert.deepEqual([items[0].x, items[0].y, items[0].w, items[0].at], [0.1, 0.2, 0.4, 3]);
+  items = applyDrawOp(items, { stream: "S", from: "B", op: { op: "remove", id: "i" } });
+  assert.equal(items.length, 1);
+});
+
+test("a live stroke replaces itself as it grows", () => {
+  let items = [];
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "stroke", id: "s", pts: [0, 0, 0.1, 0.1] } });
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "stroke", id: "s", pts: [0, 0, 0.1, 0.1, 0.2, 0.2] } });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].pts.length, 6);
+});
+
+test("clear: a viewer clears their own, the sharer clears everything on their screen", () => {
+  const add = (list, from, id, stream = "S") => applyDrawOp(list, { stream, from, op: { op: "text", id, x: 0.5, y: 0.5, text: id } });
+  let items = add(add(add([], "A", "a"), "B", "b"), "A", "other", "T");
+  const viewerClear = applyDrawOp(items, { stream: "S", from: "A", op: { op: "clear" } });
+  assert.deepEqual(viewerClear.map((item) => item.key), ["B:b", "A:other"]);
+  const sharerClear = applyDrawOp(items, { stream: "S", from: "S", op: { op: "clear" } });
+  assert.deepEqual(sharerClear.map((item) => item.key), ["A:other"]);
+});
+
+test("images vanish 3 s after release, drawings after 20 s", () => {
+  const items = [
+    { key: "A:i", kind: "image", at: 0 },
+    { key: "A:s", kind: "stroke", at: 0 }
+  ];
+  assert.deepEqual(expireDrawings(items, IMAGE_MS + 1).map((item) => item.key), ["A:s"]);
+  assert.deepEqual(expireDrawings(items, DRAW_MS + 1), []);
+});
+
+test("simplifyPoints drops points that are too close but keeps the last one", () => {
+  const out = simplifyPoints([0, 0, 0.0005, 0.0005, 0.001, 0.001, 0.5, 0.5]);
+  assert.deepEqual(out, [0, 0, 0.5, 0.5]);
+});
+
+test("arrow, laser and sticker ops", () => {
+  assert.deepEqual(cleanDrawOp({ op: "arrow", id: "a", pts: [0.1, 0.1, 0.9, 0.9] }), { op: "arrow", id: "a", pts: [0.1, 0.1, 0.9, 0.9] });
+  assert.equal(cleanDrawOp({ op: "arrow", id: "a", pts: [0.1, 0.1, 0.9] }), null);
+  assert.deepEqual(cleanDrawOp({ op: "laser", id: "laser", x: 0.3, y: 0.4 }), { op: "laser", id: "laser", x: 0.3, y: 0.4 });
+  assert.ok(cleanDrawOp({ op: "sticker", id: "s", x: 0.3, y: 0.4, emoji: "🔥" }));
+  assert.equal(cleanDrawOp({ op: "sticker", id: "s", x: 0.3, y: 0.4, emoji: "<img>" }), null);
+  // seta nao se arrasta depois; figurinha sim
+  let items = applyDrawOp([], { stream: "S", from: "A", op: { op: "arrow", id: "a", pts: [0, 0, 1, 1] } });
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "sticker", id: "s", x: 0.5, y: 0.5, emoji: "🔥" } });
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "move", id: "s", x: 0.1, y: 0.1 } });
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "move", id: "a", x: 0.1, y: 0.1 } });
+  assert.equal(items.find((item) => item.kind === "sticker").x, 0.1);
+  assert.equal(items.find((item) => item.kind === "arrow").x, undefined);
+  // laser some rapido
+  assert.deepEqual(expireDrawings([{ key: "A:laser", kind: "laser", at: 0 }], 1300), []);
+});

@@ -91,3 +91,14 @@ test("an area mark draws a rectangle, a plain ping draws the dot", async () => {
   assert.equal(area, 'showArea(0.5, 0.4, 0.2, 0.1, "Ana", "#ff0000")');
   assert.equal(ping, 'showPing(0.5, 0.4, "Ana", "#7c5cff")');
 });
+
+test("draw sends the op to the overlay page and hide clears it", async () => {
+  const fake = fakeElectron({ displays: [LEFT] });
+  const overlay = createPingOverlay(fake);
+  const op = { op: "text", id: "t1", x: 0.5, y: 0.5, text: "olha" };
+  assert.deepEqual(await overlay.draw({ sourceId: "screen:0:0", from: "A", color: "#ff0000", op }), { ok: true });
+  assert.deepEqual(await overlay.draw({ sourceId: "screen:0:0", from: "A", op: { op: "image", id: "i", x: 0, y: 0, w: 0.1, h: 0.1, src: "https://x" } }), { ok: false, reason: "bad-op" });
+  assert.deepEqual(await overlay.draw({ hide: true }), { ok: true });
+  overlay.destroy();
+  assert.deepEqual(fake.windows[0].calls, [`drawOp("A", "#ff0000", ${JSON.stringify(op)})`, "hideAll()"]);
+});

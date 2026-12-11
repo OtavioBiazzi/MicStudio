@@ -102,6 +102,8 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
       win.setAlwaysOnTop(true, "screen-saver");
       win.setVisibleOnAllWorkspaces(true);
       win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(OVERLAY_HTML)}`);
+      // Dois monitores com escalas diferentes: o Windows as vezes reescala a janela ao cria-la no outro monitor.
+      win.setBounds(bounds);
     } else {
       win.setBounds(bounds);
     }

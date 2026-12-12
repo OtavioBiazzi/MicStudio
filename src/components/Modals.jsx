@@ -1644,6 +1644,10 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.17.4": `### Versão 2.17.4
+
+- **Aviso quando o amigo não recebe os desenhos:** se quem transmite estiver numa versão do VozLab sem desenhos (antes da 2.16), quem desenha agora vê "precisa atualizar o VozLab". Antes não aparecia nada (o Alt + clique funcionava porque já existia nas versões antigas).
+`,
   "v2.17.3": `### Versão 2.17.3
 
 - **Imagem do mesmo tamanho dos dois lados:** com monitores em escalas diferentes (ex.: 100% e 125%), o Windows reescalava a camada por cima da tela e a imagem aparecia maior ou menor do que no app. Agora a camada sempre volta ao tamanho exato da tela transmitida.

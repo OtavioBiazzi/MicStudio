@@ -1063,10 +1063,32 @@ function showPingNotice(stream, text) {
   pingNoticeTimer = setTimeout(() => setState({ pingNotice: null }), 5000);
 }
 
+// Desenhos so existem a partir da 2.16: quem transmite numa versao mais antiga recebe o Alt + clique mas ignora os
+// desenhos. Sem resposta ao desenho em 4 s, avisa (no maximo uma vez por minuto) que ele precisa atualizar.
+const pendingDrawAcks = new Map();
+const lastDrawWarn = new Map();
+function expectDrawAck(streamId) {
+  clearTimeout(pendingDrawAcks.get(streamId));
+  pendingDrawAcks.set(streamId, setTimeout(() => {
+    pendingDrawAcks.delete(streamId);
+    if (Date.now() - (lastDrawWarn.get(streamId) || 0) < 60000) return;
+    lastDrawWarn.set(streamId, Date.now());
+    const owner = memberById(streamId);
+    showPingNotice(streamId, `${owner?.name || "Quem transmite"} não recebeu os desenhos: ele precisa atualizar o VozLab (2.16 ou mais nova). O Alt + clique funciona porque já existia antes.`);
+  }, PING_ACK_MS));
+}
+
 function pingAcked(from, data) {
   if (String(data?.stream || "") !== from) return; // so quem transmite responde pela propria tela
-  clearTimeout(pendingAcks.get(from));
-  pendingAcks.delete(from);
+  // Resposta de desenho (2.17.4+) ou sem marca (2.16-2.17.3, que tambem respondiam desenhos).
+  if (data.for === "draw" || !data.for) {
+    clearTimeout(pendingDrawAcks.get(from));
+    pendingDrawAcks.delete(from);
+  }
+  if (data.for !== "draw") {
+    clearTimeout(pendingAcks.get(from));
+    pendingAcks.delete(from);
+  }
   if (data.ok) {
     if (state.pingNotice?.stream === from) setState({ pingNotice: null });
     return;
@@ -1142,7 +1164,7 @@ export function sendDraw(streamId, rawOp) {
   // Na primeira coisa nova, espera a resposta de quem transmite (mesmo esquema do apontar).
   if (streamId !== state.me && (op.op === "text" || op.op === "image" || (op.op === "stroke" && !drawAckAsked.has(op.id)))) {
     drawAckAsked.add(op.id);
-    expectPingAck(streamId);
+    expectDrawAck(streamId);
   }
   return true;
 }
@@ -1157,7 +1179,7 @@ function receiveDraw(from, data) {
   const result = showOnMyScreen(from, op);
   if (op.op === "text" || op.op === "image" || (op.op === "stroke" && !drawAcked.has(`${from}:${op.id}`))) {
     drawAcked.add(`${from}:${op.id}`);
-    Promise.resolve(result).then((value) => signal(from, { kind: "ping-ack", stream, ok: Boolean(value?.ok), reason: value?.reason || "" }));
+    Promise.resolve(result).then((value) => signal(from, { kind: "ping-ack", for: "draw", stream, ok: Boolean(value?.ok), reason: value?.reason || "" }));
   }
 }
 const drawAcked = new Set();

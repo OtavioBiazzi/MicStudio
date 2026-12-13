@@ -101,3 +101,20 @@ test("tempo pedido e efeito de imagem: validados e respeitados", async () => {
   items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "move", id: "i", x: 0.2, y: 0.2 }, at: 5 });
   assert.equal(items.find((item) => item.key === "A:i").ttl, 0);
 });
+
+test("trollagem, som e GIF: validados", async () => {
+  const { TROLLS, MAX_GIF_CHARS, drawTtl, TROLL_MS } = await import("../src/drawOps.js");
+  const troll = cleanDrawOp({ op: "troll", id: "t", x: 0.5, y: 0.5, troll: "party", music: "yes", text: "oi\u0000" });
+  assert.deepEqual(troll, { op: "troll", id: "t", x: 0.5, y: 0.5, troll: "party", music: false, text: "oi" });
+  assert.equal(cleanDrawOp({ op: "troll", id: "t", x: 0.5, y: 0.5, troll: "rm -rf" }), null);
+  assert.ok(TROLLS.includes("hacked"));
+  let items = applyDrawOp([], { stream: "S", from: "A", op: troll, at: 0 });
+  assert.equal(items[0].kind, "troll"); // o campo troll nao pode sobrescrever o tipo
+  assert.equal(drawTtl(items[0]), TROLL_MS);
+  assert.ok(cleanDrawOp({ op: "sound", id: "s", x: 0.5, y: 0.5, src: "data:audio/mpeg;base64,AAAA", vol: 9 }).vol === 1);
+  assert.equal(cleanDrawOp({ op: "sound", id: "s", x: 0.5, y: 0.5, src: "data:text/html;base64,AAAA" }), null);
+  const gif = "data:image/gif;base64," + "A".repeat(600 * 1024);
+  assert.ok(cleanDrawOp({ op: "image", id: "g", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src: gif }));
+  assert.equal(cleanDrawOp({ op: "image", id: "p", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src: gif.replace("gif", "png") }), null);
+  assert.equal(cleanDrawOp({ op: "image", id: "g", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src: "data:image/gif;base64," + "A".repeat(MAX_GIF_CHARS) }), null);
+});

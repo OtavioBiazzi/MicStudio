@@ -154,3 +154,19 @@ test("a game in exclusive full screen hides the overlay, so the answer says why"
   assert.deepEqual(await fine.show({ sourceId: "screen:0:0", x: 0.5, y: 0.5 }), { ok: true });
   fine.destroy();
 });
+
+test("trollagem e som ficam o tempo deles e o Limpar de quem transmite tira tudo", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const fake = fakeElectron({ displays: [LEFT] });
+  const overlay = createPingOverlay(fake);
+  assert.deepEqual(await overlay.draw({ sourceId: "screen:0:0", from: "A", op: { op: "troll", id: "t", x: 0.5, y: 0.5, troll: "party", music: true } }), { ok: true });
+  assert.deepEqual(await overlay.draw({ sourceId: "screen:0:0", from: "A", op: { op: "sound", id: "s", x: 0.5, y: 0.5, src: "https://x" } }), { ok: false, reason: "bad-op" });
+  const win = fake.windows[0];
+  let hidden = 0;
+  win.hide = () => { hidden += 1; };
+  t.mock.timers.tick(7000);
+  assert.equal(hidden, 0); // 8 s de festa, nao os 6 s de um desenho
+  t.mock.timers.tick(3000);
+  assert.equal(hidden, 1);
+  overlay.destroy();
+});

@@ -30,7 +30,8 @@ export const FX_CHOICES = [
   ["cover", "Tela cheia", "🖥️", "Cobre a tela toda."],
   ["spin", "Girar", "🌀", "Fica girando onde você soltar."],
   ["shake", "Tremer", "📳", "Fica tremendo onde você soltar."],
-  ["pulse", "Pulsar", "💓", "Cresce e diminui sem parar."]
+  ["pulse", "Pulsar", "💓", "Cresce e diminui sem parar."],
+  ["dance", "Dançar", "💃", "A imagem dança no lugar, rebolando pra lá e pra cá."]
 ];
 
 // Lugares prontos para a imagem cair na tela do amigo ("" = no meio, como sempre).
@@ -122,6 +123,8 @@ export function setAdminPref(patch) {
   if ("imageFx" in patch) allowed.imageFx = FX_CHOICES.some(([id]) => id === patch.imageFx) ? patch.imageFx : "";
   if ("multiImage" in patch) allowed.multiImage = Boolean(patch.multiImage);
   if ("freeResize" in patch) allowed.freeResize = Boolean(patch.freeResize);
+  if ("trollMusic" in patch) allowed.trollMusic = Boolean(patch.trollMusic);
+  if ("trollText" in patch) allowed.trollText = String(patch.trollText || "").slice(0, 80);
   write(allowed);
 }
 
@@ -130,6 +133,21 @@ export function adminImageFx() {
   const admin = read();
   return admin.on ? admin.imageFx : "";
 }
+
+// Trollagens prontas (ids iguais aos de TROLLS em drawOps.js). text = usa o texto do campo.
+export const TROLL_CHOICES = [
+  ["party", "Festa", "🪩", "Bichos dançando, globo de luz, confete e batida (com som)."],
+  ["invasion", "Invasão", "🐸", "Um monte de bicho atravessando a tela pulando."],
+  ["hacked", "Hackeado", "💻", "Tela de hacker: letras verdes caindo, terminal e caveiras (de zoeira).", true],
+  ["crack", "Tela quebrada", "💥", "Vidro rachado onde você mirar, com barulho de quebra."],
+  ["bomb", "Bomba", "💣", "Contagem 3, 2, 1 e... explosão."],
+  ["boo", "Susto", "👻", "Fantasma gigante pulando na tela."],
+  ["spider", "Aranha", "🕷️", "Uma aranha desce do teto e fica balançando."],
+  ["fly", "Mosca", "🪰", "Uma mosca zumbindo pela tela toda."],
+  ["laughrain", "Chuva de risada", "😂", "Chove 😂 🤣 💀 na tela."],
+  ["marquee", "Letreiro", "📢", "Uma faixa gigante passando com o seu texto.", true],
+  ["fakeerror", "Erro falso", "⚠️", "Janelinhas de erro engraçadas pipocando.", true]
+];
 
 // Limites com o modo administrador ligado (normal -> admin).
 export const ADMIN_LIMITS = {
@@ -154,6 +172,8 @@ function read() {
     multiImage: raw.multiImage !== false,
     savedSpots: cleanSaved(raw.savedSpots),
     freeResize: raw.freeResize !== false,
+    trollMusic: raw.trollMusic !== false,
+    trollText: String(raw.trollText || "").slice(0, 80),
     imageSize: Number.isFinite(Number(raw.imageSize)) ? Math.min(1, Math.max(0.05, Number(raw.imageSize))) : 0.25
   };
   cache.imageSpot = validSpot(raw.imageSpot, cache.savedSpots);
@@ -217,7 +237,8 @@ export function setAdminTtl(kind, seconds) {
 export function adminTtlMs(kind) {
   const admin = read();
   if (!admin.on) return undefined;
-  const seconds = kind === "image" ? admin.imageTtl : kind === "laser" ? null : admin.drawTtl;
+  if (kind === "sound" || kind === "laser") return undefined; // som acaba sozinho
+  const seconds = kind === "image" || kind === "troll" ? admin.imageTtl : admin.drawTtl;
   if (seconds === null) return undefined;
   return seconds * 1000;
 }

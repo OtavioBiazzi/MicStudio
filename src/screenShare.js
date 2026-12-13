@@ -9,8 +9,9 @@
 // - Se o host sai, o mais antigo assume e todo mundo reconecta sozinho.
 
 import { useSyncExternalStore } from "react";
-import { applyDrawOp, cleanDrawOp, expireDrawings, drawTtl } from "./drawOps.js";
+import { applyDrawOp, cleanDrawOp, expireDrawings, drawTtl, MAX_AUDIO_CHARS } from "./drawOps.js";
 import { adminTtlMs } from "./adminMode.js";
+import { getAPI, postAPI } from "./apiClient.js";
 
 // Qualidade igual a do Discord: resolucao + quadros por segundo.
 // Bitrate (teto por pessoa assistindo) perto do que o Discord usa: antes 1080p60 pedia ~8 Mbps e "Original" 60 fps
@@ -969,6 +970,10 @@ function handleSignal(from, data) {
   else if (data.kind === "ping") addPing(from, data);
   else if (data.kind === "ping-ack") pingAcked(from, data);
   else if (data.kind === "draw") receiveDraw(from, data);
+  else if (data.kind === "sb-list-req") answerRemoteSoundList(from);
+  else if (data.kind === "sb-list") receiveRemoteSoundList(from, data);
+  else if (data.kind === "sb-play") receiveRemotePlay(from, data);
+  else if (data.kind === "sb-stop") receiveRemoteStop(from);
   else if (data.kind === "quality") {
     const peer = outgoing.get(from);
     if (peer) setPeerFloor(peer, data.mode === "low" ? LOW_QUALITY_LEVEL : 0);
@@ -1205,6 +1210,91 @@ function showOnMyScreen(from, op) {
 export function clearMyScreenDrawings() {
   if (!state.share) return false;
   return sendDraw(state.me, { op: "clear" });
+}
+
+// ---------- tocar sons pelo soundboard de outra pessoa (so se ela deixar) ----------
+// So vale enquanto VOCE esta transmitindo a tela; desliga no lapis (barra de desenho) da sua propria tela.
+// Toda vez que alguem toca, aparece um aviso com o nome de quem tocou.
+const REMOTE_SOUNDS_KEY = "vozlab.remoteSounds";
+export function remoteSoundsEnabled() {
+  try { return localStorage.getItem(REMOTE_SOUNDS_KEY) !== "off"; } catch { return true; }
+}
+function remoteSoundsOpen() {
+  return Boolean(state.share) && remoteSoundsEnabled();
+}
+export function setRemoteSoundsEnabled(on) {
+  try { localStorage.setItem(REMOTE_SOUNDS_KEY, on ? "on" : "off"); } catch {}
+  setState({});
+}
+const remotePlayAt = new Map();
+
+async function answerRemoteSoundList(from) {
+  if (!remoteSoundsOpen()) { signal(from, { kind: "sb-list", off: true }); return; }
+  try {
+    const data = await getAPI("/api/state");
+    const blocked = new Set(Array.isArray(data?.settings?.blockedSounds) ? data.settings.blockedSounds : []);
+    const sounds = (data?.sounds || []).filter((sound) => !blocked.has(sound.id)).slice(0, 400)
+      .map((sound) => ({ id: String(sound.id).slice(0, 64), name: String(sound.name || "").slice(0, 60) }));
+    signal(from, { kind: "sb-list", sounds });
+  } catch {
+    signal(from, { kind: "sb-list", error: true });
+  }
+}
+
+function receiveRemoteSoundList(from, data) {
+  const entry = data?.off ? { off: true } : data?.error ? { error: true }
+    : { sounds: (Array.isArray(data?.sounds) ? data.sounds : []).slice(0, 400).map((sound) => ({ id: String(sound?.id || "").slice(0, 64), name: String(sound?.name || "").slice(0, 60) })).filter((sound) => sound.id) };
+  setState((current) => ({ remoteSounds: { ...(current.remoteSounds || {}), [from]: entry } }));
+}
+
+async function receiveRemotePlay(from, data) {
+  if (!remoteSoundsOpen()) { signal(from, { kind: "sb-list", off: true }); return; }
+  const now = Date.now();
+  if (now - (remotePlayAt.get(from) || 0) < 700) return; // no maximo ~1 som por segundo de cada pessoa
+  remotePlayAt.set(from, now);
+  const id = String(data?.id || "").slice(0, 64);
+  if (!id) return;
+  const member = memberById(from);
+  const name = String(data?.name || "um som").slice(0, 60);
+  try {
+    await postAPI("/api/sounds/play", { id });
+    const who = member?.name || "Alguém";
+    api()?.notify?.(notice(member, `${who} tocou "${name}" no seu soundboard`, "Para não deixar mais: no lápis da sua tela, na sala."));
+    const at = Date.now();
+    setState({ remoteSoundNotice: { text: `🔊 ${who} tocou "${name}"`, at } });
+    setTimeout(() => { if (state.remoteSoundNotice?.at === at) setState({ remoteSoundNotice: null }); }, 5200);
+  } catch {}
+}
+
+async function receiveRemoteStop(from) {
+  if (!remoteSoundsOpen()) return;
+  try { await postAPI("/api/sounds/stop", {}); } catch {}
+}
+
+export function requestRemoteSounds(memberId) {
+  if (!memberId || memberId === state.me) return;
+  setState((current) => ({ remoteSounds: { ...(current.remoteSounds || {}), [memberId]: { loading: true } } }));
+  signal(memberId, { kind: "sb-list-req" });
+}
+export function playRemoteSound(memberId, sound) {
+  if (memberId && sound?.id) signal(memberId, { kind: "sb-play", id: sound.id, name: sound.name });
+}
+export function stopRemoteSounds(memberId) {
+  if (memberId) signal(memberId, { kind: "sb-stop" });
+}
+
+// Um som do MEU soundboard tocando no PC de quem transmite (pela camada da tela; o Limpar dele para).
+export async function sendSoundToScreen(streamId, sound, call, vol = 0.8) {
+  if (!sound?.path) throw new Error("Esse som não tem arquivo.");
+  let filePath = sound.path;
+  try {
+    const prepared = await call("/api/sounds/chat-export", { id: sound.id });
+    if (prepared?.path) filePath = prepared.path;
+  } catch {}
+  const src = await readSoundFile(filePath, Math.floor(MAX_AUDIO_CHARS * 0.74));
+  if (!sendDraw(streamId, { op: "sound", id: Math.random().toString(36).slice(2, 10), x: 0.5, y: 0.5, src, vol, name: sound.name || "" })) {
+    throw new Error("Não deu para mandar o som.");
+  }
 }
 
 // Mostrar as apontadas na tela de verdade (ligado por padrao; o menu da sua tela desliga).

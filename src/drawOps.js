@@ -8,15 +8,23 @@ export const LASER_MS = 1200; // o laser some logo que o mouse para
 export const STICKERS = ["😂", "🔥", "💀", "👀", "😱", "👍", "❤️", "🤡", "💯", "🎯"];
 
 // Efeitos de imagem (modo administrador). Quem transmite precisa da 2.18.0+ para ver; antes disso vira imagem normal.
-export const IMAGE_FX = ["bounce", "tile", "split", "blink", "rain", "cover", "spin", "shake", "pulse"];
+export const IMAGE_FX = ["bounce", "tile", "split", "blink", "rain", "cover", "spin", "shake", "pulse", "dance"];
 // Efeitos que ficam no lugar onde a imagem esta (da para arrastar); os outros usam a tela toda.
-export const FX_IN_PLACE = new Set(["spin", "shake", "pulse"]);
+export const FX_IN_PLACE = new Set(["spin", "shake", "pulse", "dance"]);
+// Trollagens prontas (desenhadas na camada de quem transmite; algumas tocam som la).
+export const TROLLS = ["party", "invasion", "crack", "spider", "fly", "laughrain", "boo", "bomb", "marquee", "fakeerror", "hacked"];
+export const MAX_AUDIO_CHARS = 3 * 1024 * 1024; // som do soundboard tocado no PC de quem transmite
+export const SOUND_MS = 60 * 1000;
+const AUDIO_PREFIX = /^data:audio\/(mpeg|mp3|ogg|wav|x-wav|wave|webm|mp4|x-m4a|aac|flac);base64,[A-Za-z0-9+/=]+$/;
+export const TROLL_MS = 8000; // sem tempo pedido, uma trollagem dura 8 s
 export const MAX_TTL_MS = 3600 * 1000; // tempo pedido (modo administrador): ate 1 hora, ou 0 = para sempre
-const TIMED = new Set(["stroke", "arrow", "sticker", "text", "image"]);
+const TIMED = new Set(["stroke", "arrow", "sticker", "text", "image", "troll", "sound"]);
 
 export function drawTtl(item) {
   if (item?.kind !== "laser" && Number.isFinite(item?.ttl)) return item.ttl === 0 ? Infinity : item.ttl;
   if (item?.kind === "image") return IMAGE_MS;
+  if (item?.kind === "troll") return TROLL_MS;
+  if (item?.kind === "sound") return SOUND_MS;
   if (item?.kind === "laser") return LASER_MS;
   return DRAW_MS;
 }
@@ -26,6 +34,7 @@ export const MOVABLE = new Set(["text", "image", "sticker"]);
 export const MAX_STROKE_POINTS = 400;
 export const MAX_TEXT = 120;
 export const MAX_IMAGE_CHARS = 400 * 1024;
+export const MAX_GIF_CHARS = 2600 * 1024; // GIF animado vai inteiro (nao da para encolher sem perder a animacao)
 export const MAX_ITEMS_PER_STREAM = 60;
 const IMAGE_PREFIX = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
@@ -97,6 +106,20 @@ function cleanBaseOp(raw) {
     return out;
   }
   if (op === "laser") return { op, id, x, y };
+  if (op === "troll") {
+    const troll = String(raw.troll || "");
+    if (!TROLLS.includes(troll)) return null;
+    const out = { op, id, x, y, troll, music: raw.music === true };
+    const text = String(raw.text || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 80);
+    if (text) out.text = text;
+    return out;
+  }
+  if (op === "sound") {
+    const src = String(raw.src || "");
+    if (src.length > MAX_AUDIO_CHARS || !AUDIO_PREFIX.test(src)) return null;
+    const vol = Number(raw.vol);
+    return { op, id, x, y, src, vol: Number.isFinite(vol) ? Math.min(1, Math.max(0.05, vol)) : 0.8, name: String(raw.name || "").slice(0, 40) };
+  }
   if (op === "sticker") {
     const emoji = String(raw.emoji || "");
     return STICKERS.includes(emoji) ? { op, id, x, y, emoji } : null;
@@ -109,7 +132,8 @@ function cleanBaseOp(raw) {
     const src = String(raw.src || "");
     const w = size(raw.w);
     const h = size(raw.h);
-    if (!w || !h || src.length > MAX_IMAGE_CHARS || !IMAGE_PREFIX.test(src)) return null;
+    const limit = src.startsWith("data:image/gif") ? MAX_GIF_CHARS : MAX_IMAGE_CHARS;
+    if (!w || !h || src.length > limit || !IMAGE_PREFIX.test(src)) return null;
     const out = { op, id, x, y, w, h, src };
     if (IMAGE_FX.includes(raw.fx)) out.fx = raw.fx;
     return out;

@@ -17,10 +17,12 @@ import {
   saveHostPrefs, startShare, stopShare, watch, unwatch, setFocus, sendChat, setChatVisible, kickMember, readVolume,
   saveVolume, clearScreenShareError, installScreenShareBridge, REACTIONS, react, sendImage, sendSound, saveSoundToDisk,
   saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName,
-  pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat, sendDraw, clearMyScreenDrawings
+  pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat, sendDraw, clearMyScreenDrawings,
+  remoteSoundsEnabled, setRemoteSoundsEnabled, requestRemoteSounds, playRemoteSound, stopRemoteSounds, sendSoundToScreen
 } from "../screenShare";
-import { simplifyPoints, MAX_IMAGE_CHARS, STICKERS, FX_IN_PLACE } from "../drawOps.js";
-import { useAdmin, getAdmin, FX_CHOICES, TTL_CHOICES, setAdminTtl, setAdminPref, adminImagePlacements, saveAdminSpot, removeAdminSpot, SPOTS, SIZE_CHOICES } from "../adminMode.js";
+import { getAPI, postAPI } from "../apiClient.js";
+import { simplifyPoints, MAX_IMAGE_CHARS, MAX_GIF_CHARS, STICKERS, FX_IN_PLACE } from "../drawOps.js";
+import { useAdmin, getAdmin, FX_CHOICES, TTL_CHOICES, setAdminTtl, setAdminPref, adminImagePlacements, saveAdminSpot, removeAdminSpot, SPOTS, SIZE_CHOICES, TROLL_CHOICES } from "../adminMode.js";
 
 const RADMIN_URL = "https://www.radmin-vpn.com/br/";
 const AVATAR_COLORS = ["#7c5cff", "#ff6b9d", "#2ec4b6", "#ff9f1c", "#4d96ff", "#e056fd", "#6ab04c", "#f0932b"];
@@ -151,6 +153,11 @@ function newDrawId() {
 // Imagem do PC -> data URL pequena (no maximo 640 px e ~400 KB) para mandar pela sala.
 async function shrinkImage(file) {
   const bitmap = await createImageBitmap(file);
+  // GIF animado vai inteiro (encolher pelo canvas para a animacao). Grande demais: vira imagem parada.
+  if (file.type === "image/gif" && file.size * 1.37 < MAX_GIF_CHARS) {
+    const src = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
+    if (src.startsWith("data:image/gif") && src.length <= MAX_GIF_CHARS) return { src, width: bitmap.width, height: bitmap.height };
+  }
   let side = 640;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
@@ -256,6 +263,11 @@ export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize
             </span>
           );
         }
+        if (item.kind === "troll") {
+          const troll = TROLL_CHOICES.find(([id]) => id === item.troll);
+          return <span key={item.key} className="rmDrawTroll" style={style}>{troll?.[2]} {troll?.[1]}{item.music ? " 🎵" : ""}</span>;
+        }
+        if (item.kind === "sound") return <span key={item.key} className="rmDrawTroll sound" style={{ "--c": avatarColor(item.from) }}>🔊 {item.name || "som"}</span>;
         if (item.kind === "sticker") return <span key={item.key} className={`rmDrawSticker ${mine ? "mine" : ""}`} style={style} onMouseDown={grab}>{item.emoji}</span>;
         return <span key={item.key} className={`rmDrawText ${mine ? "mine" : ""}`} style={style} onMouseDown={grab}>{item.text}</span>;
       })}
@@ -264,9 +276,85 @@ export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize
 }
 
 // Modo administrador: menu dentro da barra de desenho (tempo, efeito, tamanho, lugares salvos por voce).
-function AdminDrawMenu({ lastImage }) {
+// Aba "Trollar": trollagens prontas na tela de quem transmite.
+function AdminTrollTab({ onTroll }) {
+  const admin = useAdmin();
+  const needsText = TROLL_CHOICES.filter((item) => item[4]).map(([, label]) => label).join(", ");
+  return (
+    <div className="rmAdmTab">
+      <div className="rmAdmTrolls">
+        {TROLL_CHOICES.map(([id, label, emoji, desc]) => (
+          <button key={id} onClick={() => onTroll(id)} title={desc}><b>{emoji}</b><small>{label}</small></button>
+        ))}
+      </div>
+      <input className="rmAdmText" maxLength={80} placeholder={`Texto (${needsText})`} value={admin.trollText} onChange={(e) => setAdminPref({ trollText: e.target.value })} />
+      <section className="rmAdmSwitches">
+        <label><input type="checkbox" checked={admin.trollMusic} onChange={(e) => setAdminPref({ trollMusic: e.target.checked })} /> 🎵 Com som (toca no PC dele)</label>
+        <span className="rmAdmHint">Dura o tempo de “Imagem fica”. O Limpar dele tira tudo e para o som.</span>
+      </section>
+    </div>
+  );
+}
+
+// Aba "Sons": um som MEU tocando no PC dele, ou o soundboard DELE (se ele deixar).
+function AdminSoundTab({ targetId, targetName, remote }) {
+  const [mine, setMine] = useState(null);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState("");
+  const [vol, setVol] = useState(80);
+  useEffect(() => {
+    let alive = true;
+    getAPI("/api/state").then((data) => { if (alive) setMine((data?.sounds || []).filter((sound) => sound.path)); }).catch(() => alive && setMine([]));
+    requestRemoteSounds(targetId);
+    return () => { alive = false; };
+  }, [targetId]);
+  const match = (sound) => !query || String(sound.name || "").toLowerCase().includes(query.toLowerCase());
+  const sendMine = async (sound) => {
+    setBusy(sound.id);
+    try { await sendSoundToScreen(targetId, sound, postAPI, vol / 100); } catch (error) { setBusy(`erro:${error.message}`); return; }
+    setBusy("");
+  };
+  return (
+    <div className="rmAdmTab">
+      <input className="rmAdmText" placeholder="Procurar som" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="rmAdmCols">
+        <section>
+          <span>🔊 Meu som no PC dele <em>volume {vol}%</em></span>
+          <input type="range" min={5} max={100} value={vol} onChange={(e) => setVol(Number(e.target.value))} />
+          {busy.startsWith("erro:") && <small className="rmAdmErr">{busy.slice(5)}</small>}
+          <div className="rmAdmList">
+            {mine == null && <small>Carregando...</small>}
+            {mine && !mine.filter(match).length && <small>Nenhum som.</small>}
+            {(mine || []).filter(match).slice(0, 80).map((sound) => (
+              <button key={sound.id} disabled={busy === sound.id} onClick={() => sendMine(sound)}>{busy === sound.id ? "⏳" : "▶"} {sound.name}</button>
+            ))}
+          </div>
+        </section>
+        <section>
+          <span>🎛️ Soundboard do {targetName}</span>
+          {remote?.loading && <small>Perguntando para o app dele...</small>}
+          {remote?.off && <small className="rmAdmErr">Ele não está deixando (ou não está transmitindo, ou o app dele é antigo).</small>}
+          {remote?.error && <small className="rmAdmErr">Não deu para ler os sons dele.</small>}
+          {!remote && <small>Sem resposta (o app dele precisa ser 2.18.2 ou mais novo).</small>}
+          <div className="rmAdmList">
+            {(remote?.sounds || []).filter(match).slice(0, 120).map((sound) => (
+              <button key={sound.id} onClick={() => playRemoteSound(targetId, sound)}>▶ {sound.name}</button>
+            ))}
+          </div>
+          <div className="rmAdmChips">
+            <button onClick={() => requestRemoteSounds(targetId)}>↻ Atualizar</button>
+            <button onClick={() => stopRemoteSounds(targetId)}>⏹ Parar sons dele</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function AdminDrawMenu({ lastImage, onTroll, targetId, targetName, remote }) {
   const admin = useAdmin();
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState("image");
   const [savedNote, setSavedNote] = useState("");
   if (!admin.on) return null;
   const ttl = (kind, value) => (
@@ -290,6 +378,14 @@ function AdminDrawMenu({ lastImage }) {
       </button>
       {open && (
         <div className="rmAdmMenu" onMouseDown={(e) => e.stopPropagation()}>
+          <nav className="rmAdmTabs">
+            <button className={tab === "image" ? "on" : ""} onClick={() => setTab("image")}>🖼️ Imagem</button>
+            {onTroll && <button className={tab === "troll" ? "on" : ""} onClick={() => setTab("troll")}>😈 Trollar</button>}
+            {targetId && <button className={tab === "sound" ? "on" : ""} onClick={() => setTab("sound")}>🔊 Sons</button>}
+          </nav>
+          {tab === "troll" && onTroll && <AdminTrollTab onTroll={onTroll} />}
+          {tab === "sound" && targetId && <AdminSoundTab targetId={targetId} targetName={targetName} remote={remote} />}
+          {tab === "image" && <>
           <section>
             <span>✏️ Desenho fica</span>{ttl("draw", admin.drawTtl)}
             <span>🖼️ Imagem fica</span>{ttl("image", admin.imageTtl)}
@@ -342,13 +438,14 @@ function AdminDrawMenu({ lastImage }) {
             <label><input type="checkbox" checked={admin.freeResize} onChange={(e) => setAdminPref({ freeResize: e.target.checked })} /> Esticar livre pelos cantos (Shift segura a proporção)</label>
             <label><input type="checkbox" checked={admin.multiImage} onChange={(e) => setAdminPref({ multiImage: e.target.checked })} /> Várias imagens de uma vez (até 12)</label>
           </section>
+          </>}
         </div>
       )}
     </>
   );
 }
 
-export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear, onClose, lastImage = null }) {
+export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear, onClose, lastImage = null, own = false, onTroll = null, targetId = "", targetName = "", remote = null }) {
   const fileRef = useRef(null);
   const admin = useAdmin();
   return (
@@ -362,7 +459,12 @@ export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear
       <button onClick={onClear} title="Apaga o que você colocou nesta tela"><Eraser size={16} /> Limpar</button>
       <button className="close" onClick={onClose} title="Sair do modo desenho (Esc)"><X size={15} /></button>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple={admin.on && admin.multiImage} hidden onChange={(e) => { const files = [...(e.target.files || [])].slice(0, 12); e.target.value = ""; files.forEach((file, index) => onImage(file, files.length > 1 ? index : -1)); }} />
-      <AdminDrawMenu lastImage={lastImage} />
+      {own && (
+        <button className={`rmRemoteToggle ${remoteSoundsEnabled() ? "on" : ""}`} onClick={() => setRemoteSoundsEnabled(!remoteSoundsEnabled())} title="Enquanto você transmite, amigos da sala podem tocar sons do seu soundboard (aparece um aviso com o nome de quem tocou). Clique para ligar/desligar.">
+          🔊 {remoteSoundsEnabled() ? "Amigos tocam meus sons" : "Meus sons bloqueados"}
+        </button>
+      )}
+      <AdminDrawMenu lastImage={lastImage} onTroll={onTroll} targetId={own ? "" : targetId} targetName={targetName} remote={remote} />
       {tool === "sticker" && (
         <div className="rmDrawStickers">
           {STICKERS.map((emoji) => <button key={emoji} className={emoji === sticker ? "on" : ""} onClick={() => onSticker(emoji)}>{emoji}</button>)}
@@ -1094,6 +1196,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   const [pingMode, setPingMode] = useState(false);
   const [drawMode, setDrawMode] = useState(false);
   const [drawTool, setDrawTool] = useState("pen");
+  const shareState = useScreenShare();
   const [sticker, setSticker] = useState(STICKERS[0]);
   const laserSent = useRef(0);
   const [textDraft, setTextDraft] = useState(null); // { x, y, left, top } enquanto escreve
@@ -1376,6 +1479,16 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     sendDraw(member.id, { op: "laser", id: "laser", x: point.x, y: point.y });
   };
   const clearDrawings = () => (own ? clearMyScreenDrawings() : sendDraw(member.id, { op: "clear" }));
+  // Modo administrador: trollagem pronta na tela dele (algumas miram num ponto aleatorio).
+  const sendTroll = (troll) => {
+    const admin = getAdmin();
+    const aim = ["crack", "bomb", "spider"].includes(troll);
+    sendDraw(member.id, {
+      op: "troll", id: newDrawId(), troll,
+      x: aim ? 0.2 + Math.random() * 0.6 : 0.5, y: aim ? 0.25 + Math.random() * 0.5 : troll === "marquee" ? 0.5 : 0.5,
+      music: admin.trollMusic, text: admin.trollText
+    });
+  };
   useEffect(() => {
     if (!drawMode) return undefined;
     const key = (event) => { if (event.key === "Escape" && !textDraft) setDrawMode(false); };
@@ -1509,7 +1622,8 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       )}
       {!hideVideo && <DrawLayer tileRef={tileRef} items={drawings} view={view} me={me} editable={drawMode} onGrab={grabItem} onResize={resizeItem} onResizeStart={startResize} />}
       {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} view={view} />}
-      {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} sticker={sticker} onSticker={setSticker} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} lastImage={drawings.filter((item) => item.from === me && item.kind === "image").at(-1) || null} />}
+      {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} sticker={sticker} onSticker={setSticker} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} lastImage={drawings.filter((item) => item.from === me && item.kind === "image").at(-1) || null} own={own} onTroll={own ? null : sendTroll} targetId={member.id} targetName={member.name} remote={shareState.remoteSounds?.[member.id] || null} />}
+      {own && shareState.remoteSoundNotice && Date.now() - shareState.remoteSoundNotice.at < 5000 && <div className="rmRemoteNotice" key={shareState.remoteSoundNotice.at}>{shareState.remoteSoundNotice.text}</div>}
       {textDraft && (
         <input
           className="rmDrawInput"

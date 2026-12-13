@@ -1280,7 +1280,7 @@ input[type=range] { touch-action: none; }
 .rmDrawLayer polyline { fill: none; stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .8)); }
 .rmDrawText { position: absolute; transform: translate(-50%, -50%); padding: 3px 8px; border-radius: 7px; background: rgba(10, 10, 16, .72); border: 2px solid var(--c); color: #fff; font: 800 max(9px, calc(var(--bh, 640px) * .022)) var(--font); white-space: pre-wrap; max-width: 40%; text-align: center; }
 .rmDrawImage { position: absolute; transform: translate(-50%, -50%); border-radius: 5px; box-shadow: 0 0 0 2px var(--c), 0 4px 14px rgba(0, 0, 0, .55); user-select: none; }
-.rmDrawImage img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 5px; pointer-events: none; }
+.rmDrawImage img { display: block; width: 100%; height: 100%; object-fit: fill; border-radius: 5px; pointer-events: none; }
 .rmDrawHandle { position: absolute; width: 12px; height: 12px; border-radius: 3px; background: #fff; border: 2px solid var(--c); box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
 .rmDrawHandle.tl { left: -7px; top: -7px; cursor: nwse-resize; }
 .rmDrawHandle.br { right: -7px; bottom: -7px; cursor: nwse-resize; }
@@ -1292,9 +1292,9 @@ input[type=range] { touch-action: none; }
 .rmDrawSticker.mine { pointer-events: auto; cursor: grab; }
 /* Efeitos de imagem do modo administrador (iguais aos da camada na tela de quem transmite) */
 .rmDrawLayer .fxw{position:absolute;inset:0;overflow:hidden;pointer-events:none;--c:#7c5cff}
-.rmDrawLayer .fxw img{position:absolute;width:var(--w);height:var(--h);object-fit:contain;border-radius:6px}
+.rmDrawLayer .fxw img{position:absolute;width:var(--w);height:var(--h);object-fit:fill;border-radius:6px}
 .rmDrawLayer .fxw.fade{transition:opacity .6s;opacity:0}
-.rmDrawLayer .fx-cover img{inset:0;width:100%;height:100%;object-fit:cover;border-radius:0;animation:fxin .35s ease-out}
+.rmDrawLayer .fx-cover img{inset:0;width:100%;height:100%;object-fit:fill;border-radius:0;animation:fxin .35s ease-out}
 .rmDrawLayer .fx-spin img,.rmDrawLayer .fx-shake img,.rmDrawLayer .fx-pulse img{left:calc(var(--x) - var(--w) / 2);top:calc(var(--y) - var(--h) / 2)}
 .rmDrawLayer .fx-spin img{animation:fxspin 1.2s linear infinite}
 .rmDrawLayer .fx-shake img{animation:fxshake .14s linear infinite}
@@ -1321,9 +1321,33 @@ input[type=range] { touch-action: none; }
 .rmDrawLaser { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #ff2d2d; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85), 0 0 14px 4px #ff2d2d; transition: left .05s linear, top .05s linear; }
 .rmDrawArrowHead { position: absolute; width: 0; height: 0; border-left: 16px solid var(--c); border-top: 9px solid transparent; border-bottom: 9px solid transparent; margin: -9px 0 0 -13px; transform-origin: 13px 9px; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .8)); }
 .rmDrawStickers { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: rgba(12, 12, 18, .92); border: 1px solid rgba(255, 255, 255, .12); }
-.rmAdminBar { display: flex; align-items: center; gap: 4px; padding-left: 6px; margin-left: 2px; border-left: 1px solid rgba(255, 200, 60, .35); }
-.rmAdminTag { font: 900 10.5px var(--font); letter-spacing: .06em; color: #ffd34d; text-shadow: 0 0 10px rgba(255, 200, 60, .6); white-space: nowrap; }
-.rmAdminBar select { padding: 5px 6px; border-radius: 7px; border: 1px solid rgba(255, 200, 60, .35); background: rgba(40, 30, 6, .8); color: #fff; font: 700 12px var(--font); cursor: pointer; }
+.rmDrawBar .rmAdmToggle { border: 1px solid rgba(255, 200, 60, .45); color: #ffd34d; text-shadow: 0 0 10px rgba(255, 200, 60, .5); }
+.rmDrawBar .rmAdmToggle.on { background: linear-gradient(135deg, #ffcf4a, #ff8a00); color: #1a1000; text-shadow: none; }
+.rmAdmMenu { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: min(640px, 92vw); max-height: min(70vh, 560px); overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 14px; border-radius: 14px; background: rgba(14, 11, 4, .96); border: 1px solid rgba(255, 207, 74, .4); box-shadow: 0 0 30px rgba(255, 207, 74, .15), 0 18px 40px rgba(0, 0, 0, .6); color: #fff; cursor: default; text-align: left; }
+.rmAdmMenu section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rmAdmMenu section > span { font: 800 11px var(--font); color: #ffd98a; letter-spacing: .02em; margin-top: 2px; }
+.rmAdmMenu .rmAdmSwitches { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 6px 18px; border-top: 1px solid rgba(255, 255, 255, .08); padding-top: 10px; }
+.rmAdmSwitches label { display: flex; align-items: center; gap: 6px; font: 600 12px var(--font); color: #ddd; cursor: pointer; }
+.rmAdmSwitches input { accent-color: #ffb300; }
+.rmAdmChips { display: flex; flex-wrap: wrap; gap: 4px; }
+.rmAdmChips.col { flex-direction: column; }
+.rmDrawBar .rmAdmMenu button { padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .05); font: 700 11.5px var(--font); gap: 4px; }
+.rmDrawBar .rmAdmMenu button:hover { background: rgba(255, 207, 74, .15); border-color: rgba(255, 207, 74, .4); }
+.rmDrawBar .rmAdmMenu button.on, .rmAdmSaved.on { background: linear-gradient(135deg, #ffcf4a, #ff8a00); color: #1a1000; border-color: transparent; }
+.rmAdmFx { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.rmDrawBar .rmAdmFx button { flex-direction: column; border-radius: 10px; padding: 5px 2px; gap: 1px; }
+.rmAdmFx b { font-size: 18px; line-height: 1.1; }
+.rmAdmFx small { font-size: 9.5px; font-weight: 700; opacity: .85; }
+.rmAdmPlace { display: flex; gap: 8px; align-items: center; }
+.rmAdmScreen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 120px; aspect-ratio: 16 / 9; padding: 4px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, .16); background: #06070d; }
+.rmDrawBar .rmAdmScreen button { border-radius: 4px; padding: 0; justify-content: center; font-size: 10px; border-style: dashed; }
+.rmAdmSaved { display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .05); }
+.rmDrawBar .rmAdmSaved button { border: none; background: none; color: inherit; padding-right: 2px; }
+.rmAdmSaved i { font-style: normal; font-weight: 900; padding: 0 8px 0 2px; cursor: pointer; opacity: .6; }
+.rmAdmSaved i:hover { opacity: 1; color: #ff5a5a; }
+.rmDrawBar .rmAdmMenu .rmAdmSave { justify-content: center; border-radius: 9px; border: 1px dashed rgba(255, 207, 74, .55); color: #ffd98a; padding: 7px; }
+.rmDrawBar .rmAdmMenu .rmAdmSave:disabled { opacity: .45; cursor: default; }
+@media (max-width: 720px) { .rmAdmMenu { grid-template-columns: 1fr; } }
 .rmDrawBar .rmDrawStickers button { font-size: 20px; padding: 4px 6px; }
 .rmDrawBar { position: absolute; top: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; max-width: 96%; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(12, 12, 18, .88); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
 .rmDrawBar button { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: none; border-radius: 7px; background: none; color: #fff; font: 700 12.5px var(--font); white-space: nowrap; cursor: pointer; }

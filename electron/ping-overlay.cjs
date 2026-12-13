@@ -15,15 +15,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
 polyline{fill:none;stroke-width:5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
 .t{position:absolute;transform:translate(-50%,-50%);padding:4px 10px;border-radius:8px;background:rgba(10,10,16,.72);border:2px solid var(--c);color:#fff;font:800 2.2vh "Segoe UI",sans-serif;white-space:pre-wrap;max-width:40%;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5)}
-.im{position:absolute;transform:translate(-50%,-50%);object-fit:contain;border-radius:6px;box-shadow:0 0 0 3px var(--c),0 6px 20px rgba(0,0,0,.6)}
+.im{position:absolute;transform:translate(-50%,-50%);object-fit:fill;border-radius:6px;box-shadow:0 0 0 3px var(--c),0 6px 20px rgba(0,0,0,.6)}
 .fade{transition:opacity .6s;opacity:0}
 .st{position:absolute;transform:translate(-50%,-50%);font-size:6vh;line-height:1;filter:drop-shadow(0 4px 10px rgba(0,0,0,.6));animation:pop .25s ease-out}
 .lz{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#ff2d2d;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 0 18px 6px #ff2d2d;transition:left .05s linear,top .05s linear}
 .ah{position:absolute;width:0;height:0;border-left:22px solid var(--c);border-top:13px solid transparent;border-bottom:13px solid transparent;margin:-13px 0 0 -18px;transform-origin:18px 13px;filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
 .fxw{position:absolute;inset:0;overflow:hidden;pointer-events:none;--c:#7c5cff}
-.fxw img{position:absolute;width:var(--w);height:var(--h);object-fit:contain;border-radius:6px}
+.fxw img{position:absolute;width:var(--w);height:var(--h);object-fit:fill;border-radius:6px}
 .fxw.fade{transition:opacity .6s;opacity:0}
-.fx-cover img{inset:0;width:100%;height:100%;object-fit:cover;border-radius:0;animation:fxin .35s ease-out}
+.fx-cover img{inset:0;width:100%;height:100%;object-fit:fill;border-radius:0;animation:fxin .35s ease-out}
 .fx-spin img,.fx-shake img,.fx-pulse img{left:calc(var(--x) - var(--w) / 2);top:calc(var(--y) - var(--h) / 2)}
 .fx-spin img{animation:fxspin 1.2s linear infinite}
 .fx-shake img{animation:fxshake .14s linear infinite}

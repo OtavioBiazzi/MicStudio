@@ -5,7 +5,7 @@ import { useDetailMode, setDetailMode } from "../detailMode";
 import { pingOverlayEnabled, setPingOverlayEnabled, useScreenShare } from "../screenShare.js";
 import {
   useAdmin, lockAdmin, changeAdminCode, setAdminTtl, setAdminPref, cleanTtl,
-  TTL_CHOICES, FX_CHOICES, ADMIN_LIMITS, ADMIN_VOICES, MAX_TTL_SECONDS, SPOTS, SIZE_CHOICES
+  TTL_CHOICES, FX_CHOICES, ADMIN_LIMITS, ADMIN_VOICES, MAX_TTL_SECONDS, SPOTS, SIZE_CHOICES, removeAdminSpot, renameAdminSpot
 } from "../adminMode.js";
 import "./admin.css";
 
@@ -152,7 +152,7 @@ export function AdminPage({ state, call, setToast, applyVoicePreset, setPage }) 
   const leave = () => {
     lockAdmin();
     setPage?.("config");
-    setToast?.("Modo administrador desligado. Ctrl+Shift+Alt+A para voltar.");
+    setToast?.("Modo administrador desligado. Para voltar: 7 cliques em Versão instalada.");
   };
 
   const pct = (key, fallback) => Math.round(Number(settings[key] ?? fallback) * 100);
@@ -197,6 +197,24 @@ export function AdminPage({ state, call, setToast, applyVoicePreset, setPage }) 
                   <button className={admin.imageSpot === "corners" ? "on" : ""} onClick={() => setAdminPref({ imageSpot: "corners" })}>🔄 Um canto de cada vez</button>
                 </div>
               </div>
+              <span className="adm-ttl-label adm-gap">📌 Meus lugares</span>
+              <div className="adm-chips">
+                {admin.savedSpots.map((spot) => (
+                  <span key={spot.id} className={`adm-saved ${admin.imageSpot === `saved:${spot.id}` ? "on" : ""}`}>
+                    <button onClick={() => setAdminPref({ imageSpot: `saved:${spot.id}` })} onDoubleClick={() => { const name = prompt("Nome do lugar", spot.name); if (name) renameAdminSpot(spot.id, name); }} title="Clique: usar. Dois cliques: renomear.">
+                      {spot.name} <small>{Math.round(spot.w * 100)}×{Math.round(spot.h * 100)}%</small>
+                    </button>
+                    <i onClick={() => removeAdminSpot(spot.id)} title="Apagar">×</i>
+                  </span>
+                ))}
+                {admin.savedSpots.length > 1 && (
+                  <>
+                    <button className={admin.imageSpot === "saved-cycle" ? "on" : ""} onClick={() => setAdminPref({ imageSpot: "saved-cycle" })}>🔁 Um de cada vez</button>
+                    <button className={admin.imageSpot === "saved-all" ? "on" : ""} onClick={() => setAdminPref({ imageSpot: "saved-all" })}>💥 Todos juntos</button>
+                  </>
+                )}
+              </div>
+              {!admin.savedSpots.length && <p className="adm-hint">Na sala, coloque uma imagem, arraste e estique do jeito que quiser e use “Salvar o lugar” no menu 👑 da barra de desenho.</p>}
             </div>
             <div>
               <span className="adm-ttl-label">📐 Tamanho</span>
@@ -208,6 +226,12 @@ export function AdminPage({ state, call, setToast, applyVoicePreset, setPage }) 
               <p className="adm-hint">Vale quando você escolhe a imagem ou cola (Ctrl+V). Depois dá para arrastar e redimensionar como sempre.</p>
             </div>
           </div>
+          <Toggle
+            label="Esticar livre"
+            desc="Na sala, os cantos da sua imagem esticam largura e altura separadas, até cobrir a tela toda. Segure Shift para manter a proporção."
+            checked={admin.freeResize}
+            onChange={(value) => setAdminPref({ freeResize: value })}
+          />
           <Toggle
             label="Várias imagens de uma vez"
             desc="No botão Imagem dá para escolher até 12; cada uma cai num lugar da tela."
@@ -268,7 +292,7 @@ export function AdminPage({ state, call, setToast, applyVoicePreset, setPage }) 
           </div>
         </Card>
 
-        <Card icon={Key} title="Código secreto" desc="Para ligar: Ctrl+Shift+Alt+A em qualquer tela, ou 7 cliques em “Versão instalada” nas Configurações.">
+        <Card icon={Key} title="Código secreto" desc="Para ligar: 7 cliques em “Versão instalada” nas Configurações.">
           <form className="adm-code" onSubmit={saveCode}>
             <input type="password" placeholder="Código novo (mín. 4)" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
             <button type="submit" disabled={newCode.trim().length < 4}>Trocar código</button>
@@ -279,7 +303,7 @@ export function AdminPage({ state, call, setToast, applyVoicePreset, setPage }) 
   );
 }
 
-// Caixinha do codigo (abre com Ctrl+Shift+Alt+A ou 7 cliques na versao).
+// Caixinha do codigo (abre com 7 cliques na versao).
 export function AdminUnlock({ onClose, onUnlocked, unlock }) {
   const [code, setCode] = useState("");
   const [wrong, setWrong] = useState(false);

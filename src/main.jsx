@@ -49,7 +49,7 @@ const ProfilesPage = lazy(() => import("./components/ProfilesPage.jsx").then((m)
 const VoiceLabPage = lazy(() => import("./components/VoiceLabPage").then((m) => ({ default: m.VoiceLabPage })));
 const AdminPage = lazy(() => import("./components/AdminPage").then((m) => ({ default: m.AdminPage })));
 const AdminUnlock = lazy(() => import("./components/AdminPage").then((m) => ({ default: m.AdminUnlock })));
-import { useAdmin, unlockAdmin, installAdminShortcut, ADMIN_VOICES } from "./adminMode.js";
+import { useAdmin, unlockAdmin, ADMIN_VOICES } from "./adminMode.js";
 import { setLocalProfile } from "./screenShare";
 import { mergeState } from "./stateMerge";
 import { ConfigPage, colorPalettes } from "./components/ConfigPage";
@@ -169,14 +169,13 @@ function App() {
   const [chooseMicOnCloseOpen, setChooseMicOnCloseOpen] = useState(false);
   // Central de ajuda: "novidades" | "audio" | "guia" (null = fechada)
   const [helpTab, setHelpTab] = useState(null);
-  // Modo administrador (escondido): Ctrl+Shift+Alt+A abre a caixinha do codigo, ou o painel se ja estiver ligado.
+  // Modo administrador (escondido): 7 cliques em "Versao instalada" abrem a caixinha do codigo.
   const admin = useAdmin();
   const [adminUnlockOpen, setAdminUnlockOpen] = useState(false);
   const openAdmin = useCallback(() => {
     if (admin.on) setPage("admin");
     else setAdminUnlockOpen(true);
   }, [admin.on, setPage]);
-  useEffect(() => installAdminShortcut(openAdmin), [openAdmin]);
   useEffect(() => {
     const onOpen = () => openAdmin();
     window.addEventListener("vozlab:admin-open", onOpen);

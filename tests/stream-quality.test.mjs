@@ -93,3 +93,14 @@ test("identifica se o video e codificado pela placa de video ou pelo processador
   assert.equal(encoderKind({ encoderImplementation: "unknown" }), "");
   assert.equal(encoderKind(null), "");
 });
+
+test("bitrate perto do Discord e menor por pessoa quando muita gente assiste", async () => {
+  const { watcherShare } = await import("../src/screenShare.js");
+  assert.equal(streamPreset("1080", 30).bitrate, 3_500_000);
+  assert.ok(streamPreset("1080", 60).bitrate <= 5_000_000);
+  assert.ok(streamPreset("source", 60).bitrate <= 13_000_000);
+  assert.equal(watcherShare(1), 1);
+  assert.equal(watcherShare(3), 0.8);
+  assert.equal(watcherShare(6), 0.65);
+  assert.equal(adaptedEncoding(streamPreset("1080", 30), 0, 6).maxBitrate, Math.round(3_500_000 * 0.65));
+});

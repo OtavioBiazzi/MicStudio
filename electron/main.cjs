@@ -220,7 +220,8 @@ async function launchBackend() {
   }
 
   // O backend usa o ajudante de som para gravar o PC sem o proprio VozLab (e com o Discord, que fica em outra saida).
-  const tapEnv = { VOZLAB_AUDIOTAP: audioTapPath(), VOZLAB_ELECTRON_PID: String(process.pid) };
+  // VOZLAB_NODE_PATH: o download do YouTube usa o proprio Electron como Node para resolver os desafios de JavaScript.
+  const tapEnv = { VOZLAB_AUDIOTAP: audioTapPath(), VOZLAB_ELECTRON_PID: String(process.pid), VOZLAB_NODE_PATH: process.execPath };
   if (isDev) {
     backend = spawn(backendExecutable, ["-m", "micfudiddo.backend", ...backendArgs], {
       cwd: ROOT,

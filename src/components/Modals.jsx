@@ -1653,6 +1653,7 @@ export const LOCAL_CHANGELOGS = {
 - **Aviso de jogo em tela cheia:** se quem transmite está num jogo em tela cheia exclusiva, o Windows esconde as marcações. Agora quem marcou recebe um aviso pedindo para trocar o jogo para "Janela sem bordas".
 - **Compartilhar tela pesa menos:** a prévia da sua própria tela ficou bem mais leve, a tela parada não gasta quadros à toa e o vídeo usa menos internet por pessoa assistindo (mais perto do Discord). Se o vídeo estiver sendo codificado pelo processador, o bloco "Sua tela" avisa.
 - **App mais leve em segundo plano:** minimizado e fora de sala, o VozLab descansa e gasta menos processador. Em sala, tudo continua funcionando normal.
+- **Aviso quando o amigo não recebe os desenhos:** se quem transmite estiver numa versão do VozLab sem desenhos (antes da 2.16), quem desenha agora vê "precisa atualizar o VozLab". Antes não aparecia nada.
 `,
   "v2.17.3": `### Versão 2.17.3
 

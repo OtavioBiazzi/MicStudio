@@ -1451,6 +1451,10 @@ async function adaptWatcher(peer) {
   let lost = 0;
   let rttMs = 0;
   report.forEach((item) => {
+    if (item.type === "outbound-rtp" && item.kind === "video") {
+      const kind = encoderKind(item);
+      if (kind) peer.encoder = kind;
+    }
     if (item.type === "remote-inbound-rtp" && item.kind === "video") {
       lost = Math.max(lost, Number(item.fractionLost) || 0);
       if (item.roundTripTime != null) rttMs = Math.max(rttMs, item.roundTripTime * 1000);
@@ -1466,6 +1470,40 @@ async function adaptWatcher(peer) {
   }
 }
 
+const MIN_CAPTURE_FPS = 5;
+// Previa da propria tela: quem transmite ja esta vendo a tela de verdade, entao a previa so precisa mostrar que esta
+// funcionando. Antes era a captura inteira (1080p/1440p a 60 fps) desenhada na janela do VozLab, que continua
+// desenhando mesmo atras do jogo: mais trabalho para a placa de video no meio da partida.
+export const OWN_PREVIEW = { width: 960, height: 540, fps: 10 };
+
+// Mesmo formato da tela (senao as marcacoes na previa caem no lugar errado), so que menor e com menos quadros.
+export function previewConstraints({ width = 0, height = 0 } = {}) {
+  const frameRate = { max: OWN_PREVIEW.fps };
+  if (!(width > 0 && height > 0)) return { width: { max: OWN_PREVIEW.width }, height: { max: OWN_PREVIEW.height }, frameRate };
+  const scale = Math.min(1, OWN_PREVIEW.width / width, OWN_PREVIEW.height / height);
+  return { width: { ideal: Math.round(width * scale) }, height: { ideal: Math.round(height * scale) }, frameRate };
+}
+
+export async function makeOwnPreview(track) {
+  if (!track?.clone) return null;
+  const preview = track.clone();
+  try {
+    await preview.applyConstraints(previewConstraints(track.getSettings?.() || {}));
+  } catch {}
+  return new MediaStream([preview]);
+}
+
+// Quem esta codificando o video: placa de video (leve) ou processador (pesa no jogo). Vem do getStats de quem envia.
+export function encoderKind(rtp) {
+  if (!rtp) return "";
+  if (rtp.powerEfficientEncoder === true) return "gpu";
+  const name = String(rtp.encoderImplementation || "");
+  if (!name || /unknown/i.test(name)) return "";
+  if (/openh264|libvpx|libaom|dav1d|software/i.test(name)) return "cpu";
+  if (/mediafoundation|nvenc|amf|qsv|external|accelerat|hardware|d3d/i.test(name)) return "gpu";
+  return rtp.powerEfficientEncoder === false ? "cpu" : "";
+}
+
 async function captureVideo(sourceId, preset) {
   const video = {
     mandatory: {
@@ -1474,7 +1512,9 @@ async function captureVideo(sourceId, preset) {
       maxWidth: preset.width,
       maxHeight: preset.height,
       maxFrameRate: preset.fps,
-      minFrameRate: Math.min(15, preset.fps)
+      // Minimo baixo: com a tela parada o Chromium repetia o mesmo quadro 15x por segundo so para cumprir o minimo, e
+      // cada repeticao era codificada de novo para cada pessoa assistindo. 5 por segundo basta para quem entra agora.
+      minFrameRate: Math.min(MIN_CAPTURE_FPS, preset.fps)
     }
   };
   let stream;
@@ -1639,7 +1679,9 @@ export async function startShare({ sourceId, sourceName, isScreen = true, resolu
   }
   const video = videoStream.getVideoTracks()[0] || null;
   const stream = new MediaStream([video, ...(audio ? [audio] : [])].filter(Boolean));
+  const preview = await makeOwnPreview(video);
   const old = state.share?.stream;
+  const oldPreview = state.share?.preview;
   for (const peer of outgoing.values()) {
     try { await peer.videoSender?.replaceTrack(video); } catch {}
     try { await peer.audioSender?.replaceTrack(audio); } catch {}
@@ -1647,10 +1689,11 @@ export async function startShare({ sourceId, sourceName, isScreen = true, resolu
   }
   watchTrackEnd(stream);
   old?.getVideoTracks().forEach((track) => track.stop());
+  oldPreview?.getTracks().forEach((track) => track.stop());
   saveHostPrefs({ resolution: preset.resolution, fps: preset.fps, audioMode: mode === "system" && audioMode === "app" ? "app" : mode, lastSourceId: sourceId });
   setState({
     share: {
-      stream, sourceId, sourceName, isScreen, resolution: preset.resolution, fps: preset.fps, label: preset.label,
+      stream, preview, sourceId, sourceName, isScreen, resolution: preset.resolution, fps: preset.fps, label: preset.label,
       audioMode: mode, hasAudio: Boolean(audio), audioSources: audio ? tapSession?.sources || [] : []
     }
   });
@@ -1665,6 +1708,7 @@ export async function stopShare({ silent = false, reason = "" } = {}) {
   for (const id of [...outgoing.keys()]) closeOutgoing(id, { notify: true });
   stopTapAudio();
   share.stream.getTracks().forEach((track) => track.stop());
+  share.preview?.getTracks().forEach((track) => track.stop());
   api()?.drawOverlay?.({ hide: true });
   setState((current) => ({ share: null, watchers: [], drawings: (current.drawings || []).filter((item) => item.stream !== state.me), ...(reason ? { error: reason } : {}) }));
   if (!silent) announceShare();
@@ -1730,6 +1774,12 @@ function ensureStats() {
     if (state.share) {
       const reduced = [...outgoing.values()].some((peer) => peer.level > (peer.minLevel || 0)); // "leve" pedido por quem assiste nao conta
       if (Boolean(state.share.reduced) !== reduced) setState({ share: { ...state.share, reduced } });
+      const kinds = [...outgoing.values()].map((peer) => peer.encoder).filter(Boolean);
+      const encoder = kinds.includes("cpu") ? "cpu" : kinds[0] || "";
+      if (encoder && state.share.encoder !== encoder) {
+        setState({ share: { ...state.share, encoder } });
+        if (encoder === "cpu") console.warn("[VozLab] O video da transmissao esta sendo codificado pelo processador.");
+      }
     }
     syncWatchers();
   }, 1000);

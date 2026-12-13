@@ -70,3 +70,26 @@ test("qualidade leve: fica no degrau pedido, mas ainda desce se a conexao piorar
   for (let i = 0; i < 40; i++) peer.level = nextAdaptLevel(peer, { lost: 0, rttMs: 20 });
   assert.equal(peer.level, 2);
 });
+
+test("previa da propria tela fica pequena, com poucos quadros e no mesmo formato", async () => {
+  const { previewConstraints, OWN_PREVIEW } = await import("../src/screenShare.js");
+  const wide = previewConstraints({ width: 2560, height: 1080 });
+  assert.equal(wide.frameRate.max, OWN_PREVIEW.fps);
+  assert.equal(wide.width.ideal, 960);
+  assert.equal(wide.height.ideal, 405);
+  const small = previewConstraints({ width: 640, height: 480 });
+  assert.equal(small.width.ideal, 640);
+  assert.equal(small.height.ideal, 480);
+  const unknown = previewConstraints({});
+  assert.equal(unknown.width.max, OWN_PREVIEW.width);
+});
+
+test("identifica se o video e codificado pela placa de video ou pelo processador", async () => {
+  const { encoderKind } = await import("../src/screenShare.js");
+  assert.equal(encoderKind({ encoderImplementation: "OpenH264" }), "cpu");
+  assert.equal(encoderKind({ encoderImplementation: "libvpx" }), "cpu");
+  assert.equal(encoderKind({ encoderImplementation: "MediaFoundationVideoEncodeAccelerator" }), "gpu");
+  assert.equal(encoderKind({ encoderImplementation: "ExternalEncoder", powerEfficientEncoder: true }), "gpu");
+  assert.equal(encoderKind({ encoderImplementation: "unknown" }), "");
+  assert.equal(encoderKind(null), "");
+});

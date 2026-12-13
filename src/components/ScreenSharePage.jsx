@@ -966,7 +966,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
   );
 }
 
-function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], drawings = [], me = "", pingNotice = "", audioSources = [], reduced = false, onOpenProfile }) {
+function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], drawings = [], me = "", pingNotice = "", audioSources = [], reduced = false, encoder = "", onOpenProfile }) {
   const tileRef = useRef(null);
   const volumeKey = member.clientId || member.id;
   const [volume, setVolume] = useState(() => readVolume(volumeKey));
@@ -1287,7 +1287,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   };
   const status = own ? "live" : stream?.status;
   const tileInfo = own
-    ? `${watchers} assistindo${detail && audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}${reduced ? " · qualidade reduzida (conexão ruim)" : ""}`
+    ? `${watchers} assistindo${detail && audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}${reduced ? " · qualidade reduzida (conexão ruim)" : ""}${encoder === "cpu" ? " · vídeo no processador (pesa mais no jogo)" : ""}`
     : detail ? statText(stream?.stats) : stream?.stats ? "" : "Conectando...";
   // "Olha aqui": Alt + clique, o botao da mira ou o menu do botao direito.
   const pingAt = (clientX, clientY) => {
@@ -1471,7 +1471,7 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
   const notWatched = liveOthers.filter((member) => !share.streams[member.id]);
   const tiles = [
     ...watchedIds.map((id) => members.find((member) => member.id === id)).filter(Boolean).map((member) => ({ member, stream: share.streams[member.id], own: false })),
-    ...(share.share ? [{ member: members.find((member) => member.id === me) || { id: me, name: "Você" }, stream: { stream: share.share.stream, hasAudio: false, status: "live" }, own: true }] : [])
+    ...(share.share ? [{ member: members.find((member) => member.id === me) || { id: me, name: "Você" }, stream: { stream: share.share.preview || share.share.stream, hasAudio: false, status: "live" }, own: true }] : [])
   ];
   const focusId = tiles.some((tile) => tile.member.id === share.focus) ? share.focus : tiles[0]?.member.id;
   const focused = tiles.find((tile) => tile.member.id === focusId);
@@ -1489,6 +1489,7 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
     pingNotice: share.pingNotice?.stream === tile.member.id ? share.pingNotice.text : "",
     audioSources: tile.own ? share.share?.audioSources || [] : [],
     reduced: tile.own ? Boolean(share.share?.reduced) : false,
+    encoder: tile.own ? share.share?.encoder || "" : "",
     onFocus: setFocus,
     onOpenProfile
   });

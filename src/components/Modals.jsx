@@ -1646,8 +1646,13 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 export const LOCAL_CHANGELOGS = {
   "v2.18.0": `### Versão 2.18.0
 
+- **Baixar áudio do YouTube voltou a funcionar:** o YouTube passou a exigir um desafio em JavaScript e o modo antigo que o VozLab usava parou de funcionar. Agora o download resolve o desafio sozinho, e cada versão do VozLab já sai com o yt-dlp mais recente.
+- **Erros mais claros no YouTube:** quando o vídeo é bloqueado (anti-robô, privado, indisponível ou com restrição de idade), a mensagem explica o motivo.
 - **Marcações na tela mais estáveis:** a camada por cima da tela de quem transmite só some quando a última marcação acaba. Antes, apontar no meio de um desenho podia esconder o desenho antes da hora.
-- **Compatibilidade:** quem transmite precisa desta versão para ver todos os tipos de marcação que os amigos mandam. Atualize para não perder nada.
+- **Novos tipos de marcação:** quem transmite precisa desta versão para ver todos os tipos de marcação que os amigos mandam. Atualize para não perder nada.
+- **Aviso de jogo em tela cheia:** se quem transmite está num jogo em tela cheia exclusiva, o Windows esconde as marcações. Agora quem marcou recebe um aviso pedindo para trocar o jogo para "Janela sem bordas".
+- **Compartilhar tela pesa menos:** a prévia da sua própria tela ficou bem mais leve, a tela parada não gasta quadros à toa e o vídeo usa menos internet por pessoa assistindo (mais perto do Discord). Se o vídeo estiver sendo codificado pelo processador, o bloco "Sua tela" avisa.
+- **App mais leve em segundo plano:** minimizado e fora de sala, o VozLab descansa e gasta menos processador. Em sala, tudo continua funcionando normal.
 `,
   "v2.17.3": `### Versão 2.17.3
 

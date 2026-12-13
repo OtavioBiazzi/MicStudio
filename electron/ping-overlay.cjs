@@ -106,7 +106,9 @@ function hwndFromSourceId(sourceId) {
   return match ? Number(match[1]) : null;
 }
 
-function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect = null }) {
+// fullscreenState(): pergunta ao Windows se um jogo esta em tela cheia exclusiva ({ ok, exclusive }). Nesse modo nada
+// aparece por cima do jogo (nem a camada), entao a marca "deu certo" mas ninguem ve: avisa quem marcou.
+function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect = null, fullscreenState = null }) {
   let win = null;
   let hideTimer = null;
   let hideAt = 0;
@@ -149,6 +151,8 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
     lasting.set(key, ttl);
     lastingUntil.set(key, ttl === 0 ? Infinity : Date.now() + ttl + 1000);
   }
+  let lastBounds = null;
+  let lastBoundsAt = 0;
 
   async function displayForSource(sourceId) {
     const displays = screen.getAllDisplays();
@@ -188,6 +192,24 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
     try { if (typeof screen.screenToDipRect === "function") bounds = screen.screenToDipRect(null, physical); } catch {}
     return { bounds: { x: Math.round(bounds.x), y: Math.round(bounds.y), width: Math.round(bounds.width), height: Math.round(bounds.height) } };
   }
+
+  // Pergunta no maximo a cada 2 s (desenhar manda varias operacoes por segundo).
+  let exclusiveAt = 0;
+  let exclusiveNow = false;
+  async function exclusiveFullscreen() {
+    if (typeof fullscreenState !== "function") return false;
+    if (Date.now() - exclusiveAt < 2000) return exclusiveNow;
+    exclusiveAt = Date.now();
+    try { const state = await fullscreenState(); exclusiveNow = Boolean(state?.ok && state.exclusive); } catch { exclusiveNow = false; }
+    return exclusiveNow;
+  }
+  // A camada aparece do mesmo jeito (se o jogo sair da tela cheia ela ja esta la); so a resposta muda.
+  async function result() {
+    return (await exclusiveFullscreen()) ? { ok: false, reason: "exclusive-fullscreen" } : { ok: true };
+  }
+
+  // Jogo mudou a resolucao do monitor (comum em tela cheia): esquece onde a camada estava e mede de novo.
+  try { screen.on?.("display-metrics-changed", () => { lastBounds = null; }); } catch {}
 
   function ensureWindow(bounds) {
     if (!win || win.isDestroyed()) {
@@ -251,12 +273,10 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
     settle();
     // Esconde so quando a ultima marca acabou (uma area depois de um ping nao pode sumir antes da hora).
     scheduleHide(Date.now() + (area ? 5000 : 3000));
-    return { ok: true };
+    return result();
   }
 
   // Desenho/texto/imagem de alguem na tela. op ja vem limpo do app (cleanDrawOp); aqui so confere o basico de novo.
-  let lastBounds = null;
-  let lastBoundsAt = 0;
   async function draw({ sourceId, from, color, op, hide } = {}) {
     if (hide) {
       if (win && !win.isDestroyed()) { win.webContents.executeJavaScript("hideAll()").catch(() => {}); win.hide(); }
@@ -288,7 +308,7 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
     trackLasting(from, op);
     if (op.op === "clear" || op.op === "remove") hideAt = 0; // o que era "para sempre" pode ter saido
     scheduleHide(Date.now() + DRAW_HIDE_MS);
-    return { ok: true };
+    return result();
   }
 
   function destroy() {

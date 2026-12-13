@@ -138,3 +138,19 @@ test("imagem 'para sempre' (modo administrador) nao deixa a camada sumir; Limpar
   assert.equal(hidden, 2);
   overlay.destroy();
 });
+
+test("a game in exclusive full screen hides the overlay, so the answer says why", async () => {
+  const fake = fakeElectron({ displays: [LEFT] });
+  let exclusive = true;
+  let asked = 0;
+  const overlay = createPingOverlay({ ...fake, fullscreenState: async () => { asked += 1; return { ok: true, exclusive }; } });
+  assert.deepEqual(await overlay.show({ sourceId: "screen:0:0", x: 0.5, y: 0.5 }), { ok: false, reason: "exclusive-fullscreen" });
+  assert.deepEqual(await overlay.draw({ sourceId: "screen:0:0", from: "a", op: { op: "stroke", id: "s1", pts: [0.1, 0.1, 0.2, 0.2] } }), { ok: false, reason: "exclusive-fullscreen" });
+  assert.equal(asked, 1); // pergunta no maximo a cada 2 s
+  assert.equal(fake.windows.length, 1); // a camada aparece do mesmo jeito
+  overlay.destroy();
+
+  const fine = createPingOverlay({ ...fakeElectron({ displays: [LEFT] }), fullscreenState: async () => { throw new Error("backend off"); } });
+  assert.deepEqual(await fine.show({ sourceId: "screen:0:0", x: 0.5, y: 0.5 }), { ok: true });
+  fine.destroy();
+});

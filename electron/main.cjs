@@ -1686,6 +1686,9 @@ function getPingOverlay() {
   pingOverlay ||= createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect: async (hwnd) => {
     const response = await fetch(`${API}/api/window/rect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hwnd }) });
     return response.ok ? response.json() : null;
+  }, fullscreenState: async () => {
+    const response = await fetch(`${API}/api/screen/fullscreen`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    return response.ok ? response.json() : null;
   } });
   return pingOverlay;
 }

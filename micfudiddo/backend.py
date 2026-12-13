@@ -2859,6 +2859,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/window/rect":
             # Onde esta a janela que a pessoa transmite (para a marca de "apontar" cair no lugar certo).
             return audio_profiles.window_rect(data.get("hwnd"))
+        if path == "/api/screen/fullscreen":
+            # Jogo em tela cheia exclusiva esconde a camada das marcacoes: o app avisa quem desenhou.
+            return audio_profiles.exclusive_fullscreen()
         if path == "/api/profiles/running":
             return {"programs": audio_profiles.visible_window_processes()}
         if path == "/api/voice/notice-dismiss":

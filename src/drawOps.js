@@ -7,7 +7,15 @@ export const IMAGE_MS = 5000; // imagem some 5 s depois de solta (arrastando, el
 export const LASER_MS = 1200; // o laser some logo que o mouse para
 export const STICKERS = ["😂", "🔥", "💀", "👀", "😱", "👍", "❤️", "🤡", "💯", "🎯"];
 
+// Efeitos de imagem (modo administrador). Quem transmite precisa da 2.18.0+ para ver; antes disso vira imagem normal.
+export const IMAGE_FX = ["bounce", "tile", "split", "blink", "rain", "cover", "spin", "shake", "pulse"];
+// Efeitos que ficam no lugar onde a imagem esta (da para arrastar); os outros usam a tela toda.
+export const FX_IN_PLACE = new Set(["spin", "shake", "pulse"]);
+export const MAX_TTL_MS = 3600 * 1000; // tempo pedido (modo administrador): ate 1 hora, ou 0 = para sempre
+const TIMED = new Set(["stroke", "arrow", "sticker", "text", "image"]);
+
 export function drawTtl(item) {
+  if (item?.kind !== "laser" && Number.isFinite(item?.ttl)) return item.ttl === 0 ? Infinity : item.ttl;
   if (item?.kind === "image") return IMAGE_MS;
   if (item?.kind === "laser") return LASER_MS;
   return DRAW_MS;
@@ -31,6 +39,21 @@ function size(value, min = 0.01) {
   return number != null && number >= min ? number : null;
 }
 
+// Tempo pedido por quem desenhou (ms): 0 = para sempre, 1 s..1 h; qualquer outra coisa = o padrao.
+export function cleanTtl(value) {
+  if (value === null || value === undefined || value === "") return undefined;
+  const number = Math.round(Number(value));
+  if (!Number.isFinite(number) || number < 0) return undefined;
+  if (number === 0) return 0;
+  return Math.min(MAX_TTL_MS, Math.max(1000, number));
+}
+
+function withTtl(op, raw) {
+  if (!op || !TIMED.has(op.op)) return op;
+  const ttl = cleanTtl(raw.ttl);
+  return ttl === undefined ? op : { ...op, ttl };
+}
+
 function cleanId(value) {
   const id = String(value || "");
   return /^[A-Za-z0-9_-]{1,32}$/.test(id) ? id : null;
@@ -38,6 +61,10 @@ function cleanId(value) {
 
 // Operacao vinda da rede (ou nossa) -> versao segura, ou null se nao presta.
 export function cleanDrawOp(raw) {
+  return withTtl(cleanBaseOp(raw), raw);
+}
+
+function cleanBaseOp(raw) {
   if (!raw || typeof raw !== "object") return null;
   const op = String(raw.op || "");
   if (op === "clear") return { op };
@@ -83,7 +110,9 @@ export function cleanDrawOp(raw) {
     const w = size(raw.w);
     const h = size(raw.h);
     if (!w || !h || src.length > MAX_IMAGE_CHARS || !IMAGE_PREFIX.test(src)) return null;
-    return { op, id, x, y, w, h, src };
+    const out = { op, id, x, y, w, h, src };
+    if (IMAGE_FX.includes(raw.fx)) out.fx = raw.fx;
+    return out;
   }
   return null;
 }

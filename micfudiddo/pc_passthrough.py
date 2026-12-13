@@ -88,7 +88,7 @@ class PcAudioPassthrough:
 
     def set_volume(self, value) -> None:
         try:
-            self._volume = max(0.0, min(2.0, float(value)))
+            self._volume = max(0.0, min(10.0, float(value)))
         except (TypeError, ValueError):
             pass
 

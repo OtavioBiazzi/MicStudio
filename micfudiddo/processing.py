@@ -314,7 +314,7 @@ class VoiceEffectsProcessor:
             y = self._equalizer(y, _finite_clamped(settings.equalizer_tone, 0.0, 1.0, 0.55))
 
         if settings.distortion_enabled:
-            drive = _finite_clamped(settings.distortion_drive, 1.0, 200.0, 4.0)
+            drive = _finite_clamped(settings.distortion_drive, 1.0, 1000.0, 4.0)
             y = np.clip(y * np.float32(drive), -1.0, 1.0).astype(np.float32, copy=False)
 
         if settings.robot_enabled:

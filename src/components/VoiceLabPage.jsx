@@ -6,6 +6,7 @@ import {
 } from "@phosphor-icons/react";
 import { effectDefaults, countEnabledEffects, HotkeyCaptureButton } from "../utils";
 import { GlitchCommandControls } from "./GlitchCommandControls";
+import { useAdmin, ADMIN_LIMITS } from "../adminMode.js";
 
 const voiceCategories = [
   "Todas", "Favoritas", "Recentes", "Reverb", "Fina e Aguda", "Grave", "Robótica", "Música", "Rádio", "Humor", "Monstros", "Jogos e Streaming", "Avançados", "Exclusivos", "Especiais", "Customizadas"
@@ -156,13 +157,14 @@ export function VoiceLabPage({
     setToast("💥 FUDIDDO AO EXTREMO! Todos os efeitos ativados no máximo!");
   };
 
+  const adminOn = useAdmin().on;
   const modules = [
     {
       title: "🚀 Controles Principais de Áudio",
       items: [
         { key: "pitch", label: "Tom (Pitch)", icon: WaveSine, min: -36, max: 36, step: 1, suffix: "st", isControl: true },
         { key: "gain", label: "Ganho de Entrada", icon: Microphone, min: 0, max: 100, step: 0.1, suffix: "x", isControl: true },
-        { key: "distortion_drive", label: "Gain Boost (Saturação)", icon: WaveSawtooth, min: 1, max: 200, step: 1, suffix: "x", isControl: false, enableKey: "distortion_enabled" },
+        { key: "distortion_drive", label: "Gain Boost (Saturação)", icon: WaveSawtooth, min: 1, max: adminOn ? ADMIN_LIMITS.gainBoost : 200, step: 1, suffix: "x", isControl: false, enableKey: "distortion_enabled" },
         { key: "output_volume", label: "Volume de Saída", icon: SpeakerHigh, min: 0, max: 100, step: 0.1, suffix: "x", isControl: false, enableKey: "output_volume_enabled" },
         { key: "robot_rate_hz", label: "Modulador de Formante", icon: Robot, min: 5, max: 500, step: 1, suffix: "Hz", isControl: false, enableKey: "robot_enabled" },
         { key: "reverb_mix", label: "Efeito Mix (Reverb)", icon: Ghost, min: 0, max: 1.0, step: 0.01, suffix: "%", isPercent: true, isControl: false, enableKey: "reverb_enabled" }

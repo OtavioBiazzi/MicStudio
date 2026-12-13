@@ -152,6 +152,8 @@ DEFAULT_APP_SETTINGS = {
     "importDestinationTabs": ["Todos"],
     "rememberLastImportTabs": True,
     "autoOrganizeBySource": False,
+    # Sons bloqueados (painel escondido): nao tocam nem pela tecla de atalho.
+    "blockedSounds": [],
 }
 
 DEFAULT_PROFILE = {
@@ -2216,6 +2218,10 @@ class AppState:
         item = self.library.by_id(item_id)
         if item is None:
             raise RuntimeError("Som nao encontrado.")
+        if item.id in (self.settings.get("blockedSounds") or []):
+            with self.lock:
+                self.status = f"Som bloqueado: {item.name}"
+            return
         if not self.engine.running:
             with self.lock:
                 if not self.engine.running:

@@ -114,3 +114,27 @@ test("the overlay snaps back to the screen size when Windows rescales it (mixed 
   overlay.destroy();
   assert.deepEqual(fake.windows[0].bounds, RIGHT.bounds);
 });
+
+test("imagem 'para sempre' (modo administrador) nao deixa a camada sumir; Limpar libera", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const fake = fakeElectron({ displays: [LEFT] });
+  const overlay = createPingOverlay(fake);
+  const src = "data:image/png;base64,iVBORw0KGgo=";
+  await overlay.draw({ sourceId: "screen:0:0", from: "A", op: { op: "image", id: "i", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src, ttl: 0, fx: "bounce" } });
+  const win = fake.windows[0];
+  let hidden = 0;
+  win.hide = () => { hidden += 1; };
+  await overlay.show({ sourceId: "screen:0:0", x: 0.5, y: 0.5, name: "B" }); // um ping no meio nao pode esconder
+  t.mock.timers.tick(60 * 60 * 1000);
+  assert.equal(hidden, 0);
+  await overlay.draw({ sourceId: "screen:0:0", from: "*", op: { op: "clear" } });
+  t.mock.timers.tick(7000);
+  assert.equal(hidden, 1);
+  // 30 s: fica ate o tempo acabar.
+  await overlay.draw({ sourceId: "screen:0:0", from: "A", op: { op: "text", id: "t", x: 0.5, y: 0.5, text: "oi", ttl: 30000 } });
+  t.mock.timers.tick(20000);
+  assert.equal(hidden, 1);
+  t.mock.timers.tick(12000);
+  assert.equal(hidden, 2);
+  overlay.destroy();
+});

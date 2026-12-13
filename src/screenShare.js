@@ -10,6 +10,7 @@
 
 import { useSyncExternalStore } from "react";
 import { applyDrawOp, cleanDrawOp, expireDrawings, drawTtl } from "./drawOps.js";
+import { adminTtlMs } from "./adminMode.js";
 
 // Qualidade igual a do Discord: resolucao + quadros por segundo.
 export const RESOLUTIONS = [
@@ -1118,6 +1119,7 @@ function scheduleDrawExpire() {
   clearTimeout(drawExpireTimer);
   if (!state.drawings?.length) return;
   const next = Math.min(...state.drawings.map((item) => item.at + drawTtl(item))) - Date.now();
+  if (!Number.isFinite(next)) return; // so tem coisa "para sempre" (modo administrador)
   drawExpireTimer = setTimeout(() => {
     setState((current) => ({ drawings: expireDrawings(current.drawings) }));
     scheduleDrawExpire();
@@ -1132,7 +1134,9 @@ function applyDraw(stream, from, op) {
 // Manda uma operacao de desenho (op: stroke, text, image, move, remove, clear) para todo mundo da sala.
 export function sendDraw(streamId, rawOp) {
   if (state.phase !== "room" || !streamId) return false;
-  const op = cleanDrawOp(rawOp);
+  // Modo administrador: o tempo na tela vai junto (quem transmite precisa da versao 2.18.0+ para respeitar).
+  const ttl = rawOp && rawOp.ttl === undefined ? adminTtlMs(rawOp.op) : undefined;
+  const op = cleanDrawOp(ttl === undefined ? rawOp : { ...rawOp, ttl });
   if (!op) return false;
   applyDraw(streamId, state.me, op);
   if (streamId === state.me) showOnMyScreen(state.me, op); // quem transmite desenhando na propria tela

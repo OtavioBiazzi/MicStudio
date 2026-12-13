@@ -8,6 +8,18 @@ import { Slider, deviceName } from "../utils";
 import { buildReport } from "../audioChecks.js";
 import { useDetailMode, setDetailMode } from "../detailMode";
 import { PC_AUDIO_MODES } from "../pcAudio.js";
+import { useAdmin, ADMIN_LIMITS } from "../adminMode.js";
+
+// 7 cliques seguidos em "Versao instalada" abrem a caixinha do codigo (modo administrador).
+let versionClicks = [];
+function versionTap() {
+  const now = Date.now();
+  versionClicks = [...versionClicks.filter((at) => now - at < 2500), now];
+  if (versionClicks.length >= 7) {
+    versionClicks = [];
+    window.dispatchEvent(new Event("vozlab:admin-open"));
+  }
+}
 
 export const colorPalettes = {
   purple: {
@@ -221,6 +233,8 @@ export function ConfigPage({
 }) {
   const [tab, setTab] = useState("audio");
   const detailMode = useDetailMode();
+  const admin = useAdmin();
+  const volumeMax = admin.on ? ADMIN_LIMITS.volumePercent : 200;
   const [deviceChanging, setDeviceChanging] = useState("");
   const settings = state.settings || {};
   const effects = state.controls?.effects || {};
@@ -451,7 +465,7 @@ export function ConfigPage({
                 label="Volume padrão do TTS"
                 value={Number(settings.ttsVolume ?? 100)}
                 min={0}
-                max={200}
+                max={volumeMax}
                 suffix="%"
                 onChange={(v) => save({ ttsVolume: v })}
                 desc="Volume em que a voz sintetizada toca (padrão: 100%)."
@@ -503,7 +517,7 @@ export function ConfigPage({
                 label="Volume máximo dos sons"
                 value={Number(settings.maxSoundVolume ?? 1.0) * 100}
                 min={0}
-                max={200}
+                max={volumeMax}
                 suffix="%"
                 onChange={(v) => save({ maxSoundVolume: String(v / 100) })}
                 desc="Teto de volume para todos os sons (padrão: 100%)."
@@ -531,7 +545,7 @@ export function ConfigPage({
                 label="Volume do som do PC no microfone"
                 value={Number(settings.pcAudioVolume ?? 1.0) * 100}
                 min={0}
-                max={200}
+                max={volumeMax}
                 suffix="%"
                 onChange={(v) => save({ pcAudioVolume: String(v / 100) })}
                 desc="Só muda o que os outros ouvem (padrão: 100%)."
@@ -844,7 +858,7 @@ export function ConfigPage({
             </Section>
 
             <Section icon={ArrowClockwise} title="Atualizações" desc="O app procura versão nova quando abre (e a cada 4 horas se ficar aberto). É uma consulta pequena ao GitHub.">
-              <Row label={`Versão instalada ${appVersion}`} desc={updateStatus || "Clique para ver se existe uma versão mais nova."}>
+              <Row label={<span onClick={versionTap} style={{ userSelect: "none" }}>{`Versão instalada ${appVersion}`}</span>} desc={updateStatus || "Clique para ver se existe uma versão mais nova."}>
                 <button className="btn btn-ghost" onClick={() => onCheckUpdates?.()}>
                   <ArrowClockwise size={14} /> Procurar atualização
                 </button>

@@ -460,7 +460,7 @@ export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear
       <button className="close" onClick={onClose} title="Sair do modo desenho (Esc)"><X size={15} /></button>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple={admin.on && admin.multiImage} hidden onChange={(e) => { const files = [...(e.target.files || [])].slice(0, 12); e.target.value = ""; files.forEach((file, index) => onImage(file, files.length > 1 ? index : -1)); }} />
       {own && (
-        <button className={`rmRemoteToggle ${remoteSoundsEnabled() ? "on" : ""}`} onClick={() => setRemoteSoundsEnabled(!remoteSoundsEnabled())} title="Enquanto você transmite, amigos da sala podem tocar sons do seu soundboard (aparece um aviso com o nome de quem tocou). Clique para ligar/desligar.">
+        <button className={`rmRemoteToggle ${remoteSoundsEnabled() ? "on" : ""}`} onClick={() => setRemoteSoundsEnabled(!remoteSoundsEnabled())} title="Enquanto você transmite, amigos da sala podem tocar sons do seu soundboard. Clique para ligar/desligar.">
           🔊 {remoteSoundsEnabled() ? "Amigos tocam meus sons" : "Meus sons bloqueados"}
         </button>
       )}
@@ -1623,7 +1623,6 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       {!hideVideo && <DrawLayer tileRef={tileRef} items={drawings} view={view} me={me} editable={drawMode} onGrab={grabItem} onResize={resizeItem} onResizeStart={startResize} />}
       {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} view={view} />}
       {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} sticker={sticker} onSticker={setSticker} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} lastImage={drawings.filter((item) => item.from === me && item.kind === "image").at(-1) || null} own={own} onTroll={own ? null : sendTroll} targetId={member.id} targetName={member.name} remote={shareState.remoteSounds?.[member.id] || null} />}
-      {own && shareState.remoteSoundNotice && Date.now() - shareState.remoteSoundNotice.at < 5000 && <div className="rmRemoteNotice" key={shareState.remoteSoundNotice.at}>{shareState.remoteSoundNotice.text}</div>}
       {textDraft && (
         <input
           className="rmDrawInput"

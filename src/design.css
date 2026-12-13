@@ -2076,8 +2076,6 @@ body.resizingSidebar, body.resizingSidebar * { cursor: col-resize !important; us
 .rmAdmTab small { color: #bbb; font: 600 11.5px var(--font); }
 .rmDrawBar .rmRemoteToggle { border: 1px solid rgba(255, 255, 255, .15); }
 .rmDrawBar .rmRemoteToggle.on { border-color: rgba(61, 255, 122, .5); color: #8dffb0; }
-.rmRemoteNotice { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 6; padding: 7px 14px; border-radius: 999px; background: rgba(10, 10, 16, .9); border: 1px solid rgba(255, 207, 74, .5); color: #fff; font: 800 13px var(--font); box-shadow: 0 8px 22px rgba(0, 0, 0, .5); animation: rmNoticeIn .25s ease-out; pointer-events: none; }
-@keyframes rmNoticeIn { from { opacity: 0; transform: translate(-50%, 8px); } }
 .rmDrawTroll { position: absolute; transform: translate(-50%, -50%); padding: 4px 10px; border-radius: 999px; background: rgba(10, 10, 16, .8); border: 2px solid var(--c); color: #fff; font: 800 max(10px, calc(var(--bh, 640px) * .024)) var(--font); white-space: nowrap; animation: rmTroll .6s ease-in-out infinite alternate; }
 .rmDrawTroll.sound { left: auto; top: auto; right: 10px; bottom: 10px; transform: none; animation: none; }
 @keyframes rmTroll { from { transform: translate(-50%, -50%) rotate(-4deg); } to { transform: translate(-50%, -50%) rotate(4deg) scale(1.06); } }

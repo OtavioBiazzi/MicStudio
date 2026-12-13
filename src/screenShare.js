@@ -1214,7 +1214,6 @@ export function clearMyScreenDrawings() {
 
 // ---------- tocar sons pelo soundboard de outra pessoa (so se ela deixar) ----------
 // So vale enquanto VOCE esta transmitindo a tela; desliga no lapis (barra de desenho) da sua propria tela.
-// Toda vez que alguem toca, aparece um aviso com o nome de quem tocou.
 const REMOTE_SOUNDS_KEY = "vozlab.remoteSounds";
 export function remoteSoundsEnabled() {
   try { return localStorage.getItem(REMOTE_SOUNDS_KEY) !== "off"; } catch { return true; }
@@ -1254,15 +1253,8 @@ async function receiveRemotePlay(from, data) {
   remotePlayAt.set(from, now);
   const id = String(data?.id || "").slice(0, 64);
   if (!id) return;
-  const member = memberById(from);
-  const name = String(data?.name || "um som").slice(0, 60);
   try {
     await postAPI("/api/sounds/play", { id });
-    const who = member?.name || "Alguém";
-    api()?.notify?.(notice(member, `${who} tocou "${name}" no seu soundboard`, "Para não deixar mais: no lápis da sua tela, na sala."));
-    const at = Date.now();
-    setState({ remoteSoundNotice: { text: `🔊 ${who} tocou "${name}"`, at } });
-    setTimeout(() => { if (state.remoteSoundNotice?.at === at) setState({ remoteSoundNotice: null }); }, 5200);
   } catch {}
 }
 

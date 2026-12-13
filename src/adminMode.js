@@ -1,5 +1,5 @@
 // Modo administrador: escondido, so para quem sabe o codigo. Fica salvo so neste PC (localStorage), sem servidor.
-// Liga com Ctrl+Shift+Alt+A (em qualquer tela do app) ou clicando 7 vezes em "Versão instalada" nas configurações,
+// Liga clicando 7 vezes em "Versão instalada" nas configurações,
 // e digitando o codigo. O codigo nunca fica escrito no app: so o SHA-256 dele (o repositorio e publico).
 // Da para trocar o codigo no painel do modo administrador.
 import { useSyncExternalStore } from "react";
@@ -44,31 +44,84 @@ export const SPOTS = [
 export const SIZE_CHOICES = [[0.12, "Pequena"], [0.25, "Normal"], [0.45, "Grande"], [0.8, "Enorme"]];
 
 let cornerTurn = 0;
-// Onde a proxima imagem cai: { x, y, w } (w = largura, 0..1 da tela). index >= 0 = varias de uma vez.
-export function adminImagePlacement(index = -1) {
+let savedTurn = 0;
+export const MAX_SAVED_SPOTS = 24;
+
+// Lugar valido: "" (meio), um dos SPOTS, "saved:<id>", "saved-cycle" (um salvo de cada vez) ou "saved-all" (todos juntos).
+function validSpot(value, saved) {
+  const id = String(value || "");
+  if (SPOTS.some((spot) => spot.id === id)) return id;
+  if (id === "saved-cycle" || id === "saved-all") return id;
+  if (id.startsWith("saved:") && saved.some((spot) => `saved:${spot.id}` === id)) return id;
+  return "";
+}
+
+function cleanSaved(list) {
+  const unit = (value) => { const n = Number(value); return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : null; };
+  return (Array.isArray(list) ? list : []).map((spot) => {
+    const x = unit(spot?.x); const y = unit(spot?.y); const w = unit(spot?.w); const h = unit(spot?.h);
+    const id = /^[a-z0-9]{1,12}$/.test(String(spot?.id || "")) ? spot.id : null;
+    if (!id || x == null || y == null || !w || !h) return null;
+    return { id, name: String(spot.name || "Lugar").slice(0, 24), x, y, w: Math.max(0.02, w), h: Math.max(0.02, h) };
+  }).filter(Boolean).slice(0, MAX_SAVED_SPOTS);
+}
+
+// Onde as proximas imagens caem: lista de { x, y, w, h? } (0..1 da tela; sem h = proporcao da imagem).
+// index >= 0 = varias imagens de uma vez. "saved-all" devolve um lugar por lugar salvo (a mesma imagem em todos).
+export function adminImagePlacements(index = -1) {
   const admin = read();
   if (!admin.on) return null;
   const w = admin.imageSize;
   const half = Math.min(0.45, w / 2);
   const fit = (value) => Math.min(1 - half * 0.6, Math.max(half * 0.6, value));
+  const saved = admin.savedSpots;
+  const fromSaved = (spot) => ({ x: spot.x, y: spot.y, w: spot.w, h: spot.h });
+  if (admin.imageSpot === "saved-all" && saved.length) {
+    return index >= 0 ? [fromSaved(saved[index % saved.length])] : saved.map(fromSaved);
+  }
+  if (admin.imageSpot === "saved-cycle" && saved.length) return [fromSaved(saved[savedTurn++ % saved.length])];
+  if (admin.imageSpot.startsWith("saved:")) {
+    const spot = saved.find((item) => `saved:${item.id}` === admin.imageSpot);
+    if (spot) return [fromSaved(spot)];
+  }
   if (admin.imageSpot === "random" || (index >= 0 && !admin.imageSpot)) {
-    return { x: fit(0.1 + Math.random() * 0.8), y: fit(0.1 + Math.random() * 0.8), w };
+    return [{ x: fit(0.1 + Math.random() * 0.8), y: fit(0.1 + Math.random() * 0.8), w }];
   }
   if (admin.imageSpot === "corners") {
     const corners = SPOTS.filter((spot) => ["tl", "tr", "br", "bl"].includes(spot.id));
     const spot = corners[cornerTurn++ % corners.length];
-    return { x: fit(spot.x), y: fit(spot.y), w };
+    return [{ x: fit(spot.x), y: fit(spot.y), w }];
   }
   const spot = SPOTS.find((item) => item.id === admin.imageSpot) || SPOTS[4];
-  return { x: fit(spot.x), y: fit(spot.y), w };
+  return [{ x: fit(spot.x), y: fit(spot.y), w }];
+}
+
+// Guarda o lugar e o tamanho de uma imagem que ja esta na tela (feito direto na sala).
+export function saveAdminSpot({ x, y, w, h }, name = "") {
+  const admin = read();
+  const id = Math.random().toString(36).slice(2, 8);
+  const spots = cleanSaved([...admin.savedSpots, { id, name: name || `Lugar ${admin.savedSpots.length + 1}`, x, y, w, h }]);
+  write({ savedSpots: spots, imageSpot: `saved:${id}` });
+  return spots.some((spot) => spot.id === id);
+}
+
+export function removeAdminSpot(id) {
+  const admin = read();
+  const savedSpots = admin.savedSpots.filter((spot) => spot.id !== id);
+  write({ savedSpots, imageSpot: validSpot(admin.imageSpot, savedSpots) });
+}
+
+export function renameAdminSpot(id, name) {
+  write({ savedSpots: read().savedSpots.map((spot) => (spot.id === id ? { ...spot, name: String(name || spot.name).slice(0, 24) } : spot)) });
 }
 
 export function setAdminPref(patch) {
   const allowed = {};
-  if ("imageSpot" in patch) allowed.imageSpot = SPOTS.some((spot) => spot.id === patch.imageSpot) ? patch.imageSpot : "";
+  if ("imageSpot" in patch) allowed.imageSpot = validSpot(patch.imageSpot, read().savedSpots);
   if ("imageSize" in patch && Number.isFinite(Number(patch.imageSize))) allowed.imageSize = Math.min(1, Math.max(0.05, Number(patch.imageSize)));
   if ("imageFx" in patch) allowed.imageFx = FX_CHOICES.some(([id]) => id === patch.imageFx) ? patch.imageFx : "";
   if ("multiImage" in patch) allowed.multiImage = Boolean(patch.multiImage);
+  if ("freeResize" in patch) allowed.freeResize = Boolean(patch.freeResize);
   write(allowed);
 }
 
@@ -99,9 +152,11 @@ function read() {
     drawTtl: cleanTtl(raw.drawTtl),
     imageFx: FX_CHOICES.some(([id]) => id === raw.imageFx) ? raw.imageFx : "",
     multiImage: raw.multiImage !== false,
-    imageSpot: SPOTS.some((spot) => spot.id === raw.imageSpot) ? raw.imageSpot : "",
+    savedSpots: cleanSaved(raw.savedSpots),
+    freeResize: raw.freeResize !== false,
     imageSize: Number.isFinite(Number(raw.imageSize)) ? Math.min(1, Math.max(0.05, Number(raw.imageSize))) : 0.25
   };
+  cache.imageSpot = validSpot(raw.imageSpot, cache.savedSpots);
   return cache;
 }
 
@@ -181,17 +236,6 @@ export function useAdmin() {
   return useSyncExternalStore(subscribe, getAdmin, getAdmin);
 }
 
-// Atalho secreto: Ctrl+Shift+Alt+A abre a caixinha do codigo (ou o painel, se ja estiver ligado).
-export function installAdminShortcut(onOpen) {
-  const onKey = (event) => {
-    if (event.ctrlKey && event.shiftKey && event.altKey && (event.code === "KeyA" || String(event.key).toLowerCase() === "a")) {
-      event.preventDefault();
-      onOpen();
-    }
-  };
-  window.addEventListener("keydown", onKey);
-  return () => window.removeEventListener("keydown", onKey);
-}
 
 // Vozes secretas (so aparecem no painel do modo administrador). Mesmo formato dos presets normais.
 const secret = (id, label, emoji, description, gain, pitch, effects, gradient) => ({

@@ -1,5 +1,5 @@
 /* Painel do modo administrador: dourado por cima do tema do app. */
-.adm { --gold: #ffcf4a; --gold-2: #ff8a00; --gold-rgb: 255, 207, 74; max-width: 1180px; padding-bottom: 48px; display: flex; flex-direction: column; gap: 18px; }
+.adm { --gold: #ffcf4a; --gold-2: #ff8a00; --gold-rgb: 255, 207, 74; width: 100%; max-width: 2400px; padding-bottom: 48px; display: flex; flex-direction: column; gap: 18px; }
 
 .adm-hero { position: relative; overflow: hidden; display: flex; align-items: center; gap: 18px; padding: 22px 24px; border-radius: var(--radius-lg); border: 1px solid rgba(var(--gold-rgb), .35); background: linear-gradient(120deg, rgba(60, 40, 0, .65), rgba(20, 14, 2, .9) 55%, rgba(60, 20, 0, .6)); box-shadow: 0 0 40px rgba(var(--gold-rgb), .12), var(--hairline); }
 .adm-hero-glow { position: absolute; inset: -60% -20%; background: conic-gradient(from 0deg, transparent, rgba(var(--gold-rgb), .16), transparent 30%); animation: admSweep 7s linear infinite; pointer-events: none; }
@@ -12,7 +12,7 @@
 @keyframes admSweep { to { transform: rotate(360deg); } }
 @keyframes admFloat { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
 
-.adm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.adm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; }
 .adm-card { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: var(--radius-lg); background: var(--bg-card); border: 1px solid var(--border); box-shadow: var(--hairline); min-width: 0; }
 .adm-card.wide { grid-column: 1 / -1; }
 .adm-card header { display: flex; gap: 12px; align-items: flex-start; }
@@ -104,6 +104,7 @@
 @keyframes admNope { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 
 @media (max-width: 900px) { .adm-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1900px) { .adm-fx { grid-template-columns: repeat(10, minmax(0, 1fr)); } .adm-voices { grid-template-columns: repeat(8, minmax(0, 1fr)); } .adm-sounds { max-height: 640px; } }
 
 .adm-place { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: start; }
 .adm-spots { display: flex; gap: 12px; align-items: center; margin-top: 6px; }
@@ -114,3 +115,12 @@
 .adm-chips.vertical { flex-direction: column; align-items: stretch; }
 .adm-place .adm-hint { margin-top: 8px; }
 @media (max-width: 700px) { .adm-place { grid-template-columns: minmax(0, 1fr); } }
+
+.adm-gap { margin-top: 12px; display: block; }
+.adm-saved { display: inline-flex; align-items: center; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-card-secondary); }
+.adm-chips .adm-saved button { border: none; background: none; padding-right: 4px; }
+.adm-saved small { opacity: .6; font-weight: 600; margin-left: 2px; }
+.adm-saved i { font-style: normal; font-weight: 900; padding: 0 10px 0 2px; cursor: pointer; opacity: .55; }
+.adm-saved i:hover { opacity: 1; color: #ff6b6b; }
+.adm-saved.on { background: linear-gradient(135deg, var(--gold), var(--gold-2)); border-color: transparent; }
+.adm-saved.on button, .adm-saved.on i { color: #1a1000; }

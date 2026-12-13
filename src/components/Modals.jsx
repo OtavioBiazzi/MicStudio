@@ -1644,6 +1644,10 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.18.1": `### Versão 2.18.1
+
+- **Marcações na tela compartilhada:** ajustes internos na barra de desenho e no jeito que as imagens são mostradas na tela de quem transmite.
+`,
   "v2.18.0": `### Versão 2.18.0
 
 - **Baixar áudio do YouTube voltou a funcionar:** o YouTube passou a exigir um desafio em JavaScript e o modo antigo que o VozLab usava parou de funcionar. Agora o download resolve o desafio sozinho, e cada versão do VozLab já sai com o yt-dlp mais recente.

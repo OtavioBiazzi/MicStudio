@@ -15,6 +15,7 @@ import {
   HotkeyCaptureButton
 } from "../utils";
 import { voicePresets, visibleVoicePresets } from "../voicePresets";
+import { useAdmin, ADMIN_VOICES } from "../adminMode.js";
 import { controlsForVoice } from "../voiceControls";
 import { GlitchCommandControls } from "./GlitchCommandControls";
 import { ContextMenu } from "./ContextMenu";
@@ -60,11 +61,13 @@ export function VozesPage({
   const [category, setCategory] = useState("Todas");
   const [contextMenu, setContextMenu] = useState(null);
 
-  const allVoices = useMemo(() => [...visibleVoicePresets, ...customVoices], [customVoices]);
+  const adminOn = useAdmin().on;
+  // Modo administrador: as vozes secretas entram na lista e ganham a categoria "Admin".
+  const allVoices = useMemo(() => [...visibleVoicePresets, ...customVoices, ...(adminOn ? ADMIN_VOICES : [])], [customVoices, adminOn]);
 
   const categories = useMemo(() => {
-    return ["Todas", "Novas", "Favoritas", "Recentes", "Humanos", "Robôs", "Monstros", "Anime", "Jogos", "Sci-Fi", "Memes", "Customizadas", ...customVoiceCategories];
-  }, [customVoiceCategories]);
+    return ["Todas", ...(adminOn ? ["Admin"] : []), "Novas", "Favoritas", "Recentes", "Humanos", "Robôs", "Monstros", "Anime", "Jogos", "Sci-Fi", "Memes", "Customizadas", ...customVoiceCategories];
+  }, [customVoiceCategories, adminOn]);
 
   const filtered = useMemo(() => {
     let list = allVoices;
@@ -232,7 +235,7 @@ export function VozesPage({
       <div className="categoryPills" ref={pillsRef}>
         {categories.map((cat) => (
           <button key={cat} className={category === cat ? "active" : ""} onClick={() => setCategory(cat)}>
-            {cat}
+            {cat === "Admin" ? "👑 Admin" : cat}
           </button>
         ))}
       </div>

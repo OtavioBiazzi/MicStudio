@@ -20,7 +20,7 @@ import {
   pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat, sendDraw, clearMyScreenDrawings
 } from "../screenShare";
 import { simplifyPoints, MAX_IMAGE_CHARS, STICKERS, FX_IN_PLACE } from "../drawOps.js";
-import { useAdmin, getAdmin, FX_CHOICES, TTL_CHOICES, setAdminTtl, setAdminPref, adminImagePlacement } from "../adminMode.js";
+import { useAdmin, getAdmin, FX_CHOICES, TTL_CHOICES, setAdminTtl, setAdminPref, adminImagePlacements, saveAdminSpot, removeAdminSpot, SPOTS, SIZE_CHOICES } from "../adminMode.js";
 
 const RADMIN_URL = "https://www.radmin-vpn.com/br/";
 const AVATAR_COLORS = ["#7c5cff", "#ff6b9d", "#2ec4b6", "#ff9f1c", "#4d96ff", "#e056fd", "#6ab04c", "#f0932b"];
@@ -263,29 +263,92 @@ export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize
   );
 }
 
-// Modo administrador: escolher por quanto tempo fica e o efeito da imagem, direto na barra de desenho.
-function AdminDrawBar() {
+// Modo administrador: menu dentro da barra de desenho (tempo, efeito, tamanho, lugares salvos por voce).
+function AdminDrawMenu({ lastImage }) {
   const admin = useAdmin();
+  const [open, setOpen] = useState(false);
+  const [savedNote, setSavedNote] = useState("");
   if (!admin.on) return null;
-  const ttlLabel = (value) => TTL_CHOICES.find(([seconds]) => seconds === value)?.[1] || `${value} s`;
-  const cycle = (kind) => {
-    const current = kind === "image" ? admin.imageTtl : admin.drawTtl;
-    const index = TTL_CHOICES.findIndex(([seconds]) => seconds === current);
-    setAdminTtl(kind, TTL_CHOICES[(index + 1) % TTL_CHOICES.length][0]);
+  const ttl = (kind, value) => (
+    <div className="rmAdmChips">
+      {TTL_CHOICES.map(([seconds, label]) => (
+        <button key={String(seconds)} className={value === seconds ? "on" : ""} onClick={() => setAdminTtl(kind, seconds)}>{seconds === 0 ? "♾️" : label}</button>
+      ))}
+    </div>
+  );
+  const fxLabel = FX_CHOICES.find(([id]) => id === admin.imageFx);
+  const spot = (id) => admin.imageSpot === id ? "on" : "";
+  const saveSpot = () => {
+    if (!lastImage) return;
+    if (saveAdminSpot(lastImage)) { setSavedNote("Salvo!"); setTimeout(() => setSavedNote(""), 1500); }
+    else setSavedNote("Limite de lugares");
   };
   return (
-    <div className="rmAdminBar" title="Modo administrador">
-      <span className="rmAdminTag">👑 ADMIN</span>
-      <button onClick={() => cycle("draw")} title="Quanto tempo desenho, texto, seta e figurinha ficam na tela (clique para trocar)">✏️ {ttlLabel(admin.drawTtl)}</button>
-      <button onClick={() => cycle("image")} title="Quanto tempo a imagem fica na tela (clique para trocar)">🖼️ {ttlLabel(admin.imageTtl)}</button>
-      <select value={admin.imageFx} onChange={(e) => setAdminPref({ imageFx: e.target.value })} title="Efeito da próxima imagem">
-        {FX_CHOICES.map(([id, label, emoji]) => <option key={id || "none"} value={id}>{emoji} {label}</option>)}
-      </select>
-    </div>
+    <>
+      <button className={`rmAdmToggle ${open ? "on" : ""}`} onClick={() => setOpen(!open)} title="Opções do modo administrador">
+        👑 {fxLabel?.[2]} {admin.imageTtl === 0 ? "♾️" : ""}
+      </button>
+      {open && (
+        <div className="rmAdmMenu" onMouseDown={(e) => e.stopPropagation()}>
+          <section>
+            <span>✏️ Desenho fica</span>{ttl("draw", admin.drawTtl)}
+            <span>🖼️ Imagem fica</span>{ttl("image", admin.imageTtl)}
+          </section>
+          <section>
+            <span>✨ Efeito da imagem</span>
+            <div className="rmAdmFx">
+              {FX_CHOICES.map(([id, label, emoji, desc]) => (
+                <button key={id || "none"} className={admin.imageFx === id ? "on" : ""} onClick={() => setAdminPref({ imageFx: id })} title={`${label}: ${desc}`}>
+                  <b>{emoji}</b><small>{label}</small>
+                </button>
+              ))}
+            </div>
+            <span>📐 Tamanho</span>
+            <div className="rmAdmChips">
+              {SIZE_CHOICES.map(([size, label]) => <button key={size} className={Math.abs(admin.imageSize - size) < 0.001 ? "on" : ""} onClick={() => setAdminPref({ imageSize: size })}>{label}</button>)}
+            </div>
+          </section>
+          <section>
+            <span>📍 Onde a imagem aparece</span>
+            <div className="rmAdmPlace">
+              <div className="rmAdmScreen">
+                {SPOTS.slice(0, 9).map((item) => <button key={item.id || "c"} className={spot(item.id)} onClick={() => setAdminPref({ imageSpot: item.id })}>{item.label}</button>)}
+              </div>
+              <div className="rmAdmChips col">
+                <button className={spot("random")} onClick={() => setAdminPref({ imageSpot: "random" })}>🎲 Aleatório</button>
+                <button className={spot("corners")} onClick={() => setAdminPref({ imageSpot: "corners" })}>🔄 Cantos</button>
+              </div>
+            </div>
+            <span>📌 Meus lugares</span>
+            <div className="rmAdmChips">
+              {admin.savedSpots.map((item) => (
+                <span key={item.id} className={`rmAdmSaved ${spot(`saved:${item.id}`)}`}>
+                  <button onClick={() => setAdminPref({ imageSpot: `saved:${item.id}` })} title="A imagem cai aqui, com este tamanho">{item.name}</button>
+                  <i onClick={() => removeAdminSpot(item.id)} title="Apagar este lugar">×</i>
+                </span>
+              ))}
+              {admin.savedSpots.length > 1 && (
+                <>
+                  <button className={spot("saved-cycle")} onClick={() => setAdminPref({ imageSpot: "saved-cycle" })} title="Cada imagem vai para o próximo lugar salvo">🔁 Um de cada vez</button>
+                  <button className={spot("saved-all")} onClick={() => setAdminPref({ imageSpot: "saved-all" })} title="A mesma imagem aparece em todos os lugares salvos de uma vez">💥 Todos juntos</button>
+                </>
+              )}
+            </div>
+            <button className="rmAdmSave" disabled={!lastImage} onClick={saveSpot} title={lastImage ? "Guarda onde está e o tamanho da sua última imagem nesta tela" : "Coloque uma imagem na tela e arrume do jeito que quiser primeiro"}>
+              {savedNote || "＋ Salvar o lugar da minha última imagem"}
+            </button>
+          </section>
+          <section className="rmAdmSwitches">
+            <label><input type="checkbox" checked={admin.freeResize} onChange={(e) => setAdminPref({ freeResize: e.target.checked })} /> Esticar livre pelos cantos (Shift segura a proporção)</label>
+            <label><input type="checkbox" checked={admin.multiImage} onChange={(e) => setAdminPref({ multiImage: e.target.checked })} /> Várias imagens de uma vez (até 12)</label>
+          </section>
+        </div>
+      )}
+    </>
   );
 }
 
-export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear, onClose }) {
+export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear, onClose, lastImage = null }) {
   const fileRef = useRef(null);
   const admin = useAdmin();
   return (
@@ -299,7 +362,7 @@ export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear
       <button onClick={onClear} title="Apaga o que você colocou nesta tela"><Eraser size={16} /> Limpar</button>
       <button className="close" onClick={onClose} title="Sair do modo desenho (Esc)"><X size={15} /></button>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple={admin.on && admin.multiImage} hidden onChange={(e) => { const files = [...(e.target.files || [])].slice(0, 12); e.target.value = ""; files.forEach((file, index) => onImage(file, files.length > 1 ? index : -1)); }} />
-      <AdminDrawBar />
+      <AdminDrawMenu lastImage={lastImage} />
       {tool === "sticker" && (
         <div className="rmDrawStickers">
           {STICKERS.map((emoji) => <button key={emoji} className={emoji === sticker ? "on" : ""} onClick={() => onSticker(emoji)}>{emoji}</button>)}
@@ -1243,14 +1306,29 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     const move = (e) => {
       const point = videoPointClamped(tileRef.current, e.clientX, e.clientY);
       if (!point) return;
-      let widthPx = Math.max(Math.abs(point.x - fixed.x) * box.width, Math.abs(point.y - fixed.y) * box.height * ratio);
-      widthPx = Math.max(24, widthPx);
-      let w = widthPx / box.width;
-      let h = widthPx / ratio / box.height;
-      const fit = Math.min(1, 1 / w, 1 / h);
-      w = Math.max(0.02, w * fit);
-      h = Math.max(0.02, h * fit);
-      next = {
+      let w;
+      let h;
+      const admin = getAdmin();
+      const free = admin.on && admin.freeResize && !e.shiftKey;
+      if (free) {
+        // Modo administrador: estica livre (largura e altura separadas). Shift segura a proporcao.
+        w = Math.min(1, Math.max(0.02, Math.abs(point.x - fixed.x)));
+        h = Math.min(1, Math.max(0.02, Math.abs(point.y - fixed.y)));
+      } else {
+        let widthPx = Math.max(Math.abs(point.x - fixed.x) * box.width, Math.abs(point.y - fixed.y) * box.height * ratio);
+        widthPx = Math.max(24, widthPx);
+        w = widthPx / box.width;
+        h = widthPx / ratio / box.height;
+        const fit = Math.min(1, 1 / w, 1 / h);
+        w = Math.max(0.02, w * fit);
+        h = Math.max(0.02, h * fit);
+      }
+      next = free ? {
+        x: Math.min(1, Math.max(0, (fixed.x + Math.min(1, Math.max(0, point.x))) / 2)),
+        y: Math.min(1, Math.max(0, (fixed.y + Math.min(1, Math.max(0, point.y))) / 2)),
+        w,
+        h
+      } : {
         x: Math.min(1, Math.max(0, fixed.x + (dx * w) / 2)),
         y: Math.min(1, Math.max(0, fixed.y + (dy * h) / 2)),
         w,
@@ -1275,13 +1353,15 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       const video = tileRef.current?.querySelector("video.rmVideo");
       const vw = video?.videoWidth || 16;
       const vh = video?.videoHeight || 9;
-      const spot = adminImagePlacement(index); // modo administrador: lugar e tamanho escolhidos no painel
-      const w = spot?.w || 0.25;
-      const h = Math.min(0.9, (w * vw * height) / width / vh);
-      const x = spot ? spot.x : 0.5;
-      const y = spot ? spot.y : 0.5;
+      // Modo administrador: lugar e tamanho escolhidos (ou lugares salvos, onde a imagem pode ir esticada).
+      const spots = adminImagePlacements(index) || [{ x: 0.5, y: 0.5, w: 0.25 }];
       const fx = getAdmin().on ? getAdmin().imageFx : "";
-      sendDraw(member.id, { op: "image", id: newDrawId(), x, y, w: h === 0.9 ? (0.9 * vh * width) / height / vw : w, h, src, ...(fx ? { fx } : {}) });
+      for (const spot of spots) {
+        let w = spot.w || 0.25;
+        let h = spot.h || Math.min(0.9, (w * vw * height) / width / vh);
+        if (!spot.h && h === 0.9) w = (0.9 * vh * width) / height / vw;
+        sendDraw(member.id, { op: "image", id: newDrawId(), x: spot.x, y: spot.y, w, h, src, ...(fx ? { fx } : {}) });
+      }
     } catch {}
   };
   const submitText = (text) => {
@@ -1429,7 +1509,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       )}
       {!hideVideo && <DrawLayer tileRef={tileRef} items={drawings} view={view} me={me} editable={drawMode} onGrab={grabItem} onResize={resizeItem} onResizeStart={startResize} />}
       {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} view={view} />}
-      {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} sticker={sticker} onSticker={setSticker} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} />}
+      {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} sticker={sticker} onSticker={setSticker} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} lastImage={drawings.filter((item) => item.from === me && item.kind === "image").at(-1) || null} />}
       {textDraft && (
         <input
           className="rmDrawInput"

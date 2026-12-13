@@ -1015,6 +1015,20 @@ export function SoundboardQuickPanel({
               </label>
             </div>
 
+            {adminOn && (() => {
+              // Modo administrador: bloquear o som (nao toca nem pela tecla de atalho).
+              const blockedList = Array.isArray(state.settings?.blockedSounds) ? state.settings.blockedSounds : [];
+              const blocked = blockedList.includes(sound.id);
+              return (
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 12 }}>
+                  <span style={{ fontSize: 12, color: blocked ? "#ff6b6b" : "#ffcf4a", fontWeight: 800 }}>👑 {blocked ? "Som bloqueado" : "Bloquear som"}</span>
+                  <label className="toggleSwitch">
+                    <input type="checkbox" checked={blocked} onChange={() => call("/api/settings", { blockedSounds: blocked ? blockedList.filter((id) => id !== sound.id) : [...blockedList, sound.id] }).catch(() => {})} />
+                    <span className="toggleTrack" />
+                  </label>
+                </div>
+              );
+            })()}
             {levelingOn && (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 16 }}>
                 <span style={{ fontSize: 12, color: "var(--text-secondary)", fontWeight: 700 }} title="Não muda o volume acima: só ajusta na hora de tocar.">Volume ao tocar</span>

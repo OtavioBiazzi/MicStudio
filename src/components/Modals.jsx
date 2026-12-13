@@ -1644,6 +1644,12 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.18.2": `### Versão 2.18.2
+
+- **GIF animado na tela compartilhada:** GIF colocado na tela de quem transmite continua animado (antes virava uma imagem parada). GIFs muito grandes ainda vão como imagem parada.
+- **Sons pelos amigos:** enquanto você transmite a tela, amigos da sala podem tocar sons do seu soundboard. Para não deixar, use o botão no lápis da sua própria tela ("Meus sons bloqueados").
+- **Limpar tira tudo:** o Limpar da sua tela também para as animações e os sons que estiverem nela.
+`,
   "v2.18.1": `### Versão 2.18.1
 
 - **Marcações na tela compartilhada:** ajustes internos na barra de desenho e no jeito que as imagens são mostradas na tela de quem transmite.

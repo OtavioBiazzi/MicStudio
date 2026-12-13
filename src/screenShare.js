@@ -1213,17 +1213,10 @@ export function clearMyScreenDrawings() {
 }
 
 // ---------- tocar sons pelo soundboard de outra pessoa (so se ela deixar) ----------
-// So vale enquanto VOCE esta transmitindo a tela; desliga no lapis (barra de desenho) da sua propria tela.
-const REMOTE_SOUNDS_KEY = "vozlab.remoteSounds";
-export function remoteSoundsEnabled() {
-  try { return localStorage.getItem(REMOTE_SOUNDS_KEY) !== "off"; } catch { return true; }
-}
+// So vale enquanto VOCE esta transmitindo a tela e com o lapis ligado ("Desenhos na minha tela"): desligar o lapis
+// tambem bloqueia os sons.
 function remoteSoundsOpen() {
-  return Boolean(state.share) && remoteSoundsEnabled();
-}
-export function setRemoteSoundsEnabled(on) {
-  try { localStorage.setItem(REMOTE_SOUNDS_KEY, on ? "on" : "off"); } catch {}
-  setState({});
+  return Boolean(state.share) && pingOverlayEnabled();
 }
 const remotePlayAt = new Map();
 

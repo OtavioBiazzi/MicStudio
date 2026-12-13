@@ -1644,6 +1644,10 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.18.3": `### Versão 2.18.3
+
+- **Um botão só:** o lápis da sua tela na sala ("Desenhos na minha tela") agora controla tudo que os amigos mandam para a sua tela, inclusive os sons. Desligou o lápis, não aparece nada e não toca nada. O botão separado de sons saiu.
+`,
   "v2.18.2": `### Versão 2.18.2
 
 - **GIF animado na tela compartilhada:** GIF colocado na tela de quem transmite continua animado (antes virava uma imagem parada). GIFs muito grandes ainda vão como imagem parada.

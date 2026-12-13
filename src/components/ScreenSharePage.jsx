@@ -18,7 +18,7 @@ import {
   saveVolume, clearScreenShareError, installScreenShareBridge, REACTIONS, react, sendImage, sendSound, saveSoundToDisk,
   saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName,
   pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat, sendDraw, clearMyScreenDrawings,
-  remoteSoundsEnabled, setRemoteSoundsEnabled, requestRemoteSounds, playRemoteSound, stopRemoteSounds, sendSoundToScreen
+  requestRemoteSounds, playRemoteSound, stopRemoteSounds, sendSoundToScreen
 } from "../screenShare";
 import { getAPI, postAPI } from "../apiClient.js";
 import { simplifyPoints, MAX_IMAGE_CHARS, MAX_GIF_CHARS, STICKERS, FX_IN_PLACE } from "../drawOps.js";
@@ -333,7 +333,7 @@ function AdminSoundTab({ targetId, targetName, remote }) {
         <section>
           <span>🎛️ Soundboard do {targetName}</span>
           {remote?.loading && <small>Perguntando para o app dele...</small>}
-          {remote?.off && <small className="rmAdmErr">Ele não está deixando (ou não está transmitindo, ou o app dele é antigo).</small>}
+          {remote?.off && <small className="rmAdmErr">Ele desligou o lápis da tela dele, não está transmitindo ou o app dele é antigo.</small>}
           {remote?.error && <small className="rmAdmErr">Não deu para ler os sons dele.</small>}
           {!remote && <small>Sem resposta (o app dele precisa ser 2.18.2 ou mais novo).</small>}
           <div className="rmAdmList">
@@ -459,11 +459,6 @@ export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear
       <button onClick={onClear} title="Apaga o que você colocou nesta tela"><Eraser size={16} /> Limpar</button>
       <button className="close" onClick={onClose} title="Sair do modo desenho (Esc)"><X size={15} /></button>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple={admin.on && admin.multiImage} hidden onChange={(e) => { const files = [...(e.target.files || [])].slice(0, 12); e.target.value = ""; files.forEach((file, index) => onImage(file, files.length > 1 ? index : -1)); }} />
-      {own && (
-        <button className={`rmRemoteToggle ${remoteSoundsEnabled() ? "on" : ""}`} onClick={() => setRemoteSoundsEnabled(!remoteSoundsEnabled())} title="Enquanto você transmite, amigos da sala podem tocar sons do seu soundboard. Clique para ligar/desligar.">
-          🔊 {remoteSoundsEnabled() ? "Amigos tocam meus sons" : "Meus sons bloqueados"}
-        </button>
-      )}
       <AdminDrawMenu lastImage={lastImage} onTroll={onTroll} targetId={own ? "" : targetId} targetName={targetName} remote={remote} />
       {tool === "sticker" && (
         <div className="rmDrawStickers">
@@ -1622,7 +1617,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
       )}
       {!hideVideo && <DrawLayer tileRef={tileRef} items={drawings} view={view} me={me} editable={drawMode} onGrab={grabItem} onResize={resizeItem} onResizeStart={startResize} />}
       {!hideVideo && <PingLayer tileRef={tileRef} pings={pings} view={view} />}
-      {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} sticker={sticker} onSticker={setSticker} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} lastImage={drawings.filter((item) => item.from === me && item.kind === "image").at(-1) || null} own={own} onTroll={own ? null : sendTroll} targetId={member.id} targetName={member.name} remote={shareState.remoteSounds?.[member.id] || null} />}
+      {drawMode && !hideVideo && <DrawToolbar tool={drawTool} onTool={setDrawTool} sticker={sticker} onSticker={setSticker} onImage={placeImage} onClear={clearDrawings} onClose={() => { setDrawMode(false); setTextDraft(null); }} lastImage={drawings.filter((item) => item.from === me && item.kind === "image").at(-1) || null} own={own} onTroll={sendTroll} targetId={member.id} targetName={member.name} remote={shareState.remoteSounds?.[member.id] || null} />}
       {textDraft && (
         <input
           className="rmDrawInput"
@@ -1666,7 +1661,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
           </button>
         )}
         {own && (
-          <button className={`ssIconBtn light ${pingOverlayEnabled() ? "" : "off"}`} onClick={() => setPingOverlayEnabled(!pingOverlayEnabled())} title={pingOverlayEnabled() ? "Desenhos e marcas de quem assiste aparecem na sua tela de verdade (por cima do jogo). Clique para desligar." : "Desenhos e marcas NÃO aparecem na sua tela de verdade. Clique para ligar."} aria-label="Desenhos na minha tela">
+          <button className={`ssIconBtn light ${pingOverlayEnabled() ? "" : "off"}`} onClick={() => setPingOverlayEnabled(!pingOverlayEnabled())} title={pingOverlayEnabled() ? "Desenhos, marcas e sons de quem assiste aparecem na sua tela de verdade (por cima do jogo). Clique para desligar tudo." : "Desenhos, marcas e sons de quem assiste estão desligados. Clique para ligar."} aria-label="Desenhos na minha tela">
             {pingOverlayEnabled() ? <PencilSimple size={17} /> : <PencilSimpleSlash size={17} />}
           </button>
         )}

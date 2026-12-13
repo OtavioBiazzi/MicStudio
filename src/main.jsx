@@ -47,6 +47,9 @@ const ScreenSharePage = lazy(() => import("./components/ScreenSharePage").then((
 const OnlineSoundsPage = lazy(() => import("./components/OnlineSoundsPage").then((m) => ({ default: m.OnlineSoundsPage })));
 const ProfilesPage = lazy(() => import("./components/ProfilesPage.jsx").then((m) => ({ default: m.ProfilesPage })));
 const VoiceLabPage = lazy(() => import("./components/VoiceLabPage").then((m) => ({ default: m.VoiceLabPage })));
+const AdminPage = lazy(() => import("./components/AdminPage").then((m) => ({ default: m.AdminPage })));
+const AdminUnlock = lazy(() => import("./components/AdminPage").then((m) => ({ default: m.AdminUnlock })));
+import { useAdmin, unlockAdmin, installAdminShortcut, ADMIN_VOICES } from "./adminMode.js";
 import { setLocalProfile } from "./screenShare";
 import { ConfigPage, colorPalettes } from "./components/ConfigPage";
 
@@ -94,7 +97,7 @@ function App() {
   const [state, setState] = useState(null);
   const [page, setPageRaw] = useState(() => {
     const saved = localStorage.getItem("micfudiddo.page") || "vozes";
-    const validPages = ["vozes", "soundboard", "online_library", "favoritos", "tela", "voicelab", "perfis", "config"];
+    const validPages = ["vozes", "soundboard", "online_library", "favoritos", "tela", "voicelab", "perfis", "config", "admin"];
     return validPages.includes(saved) ? saved : "vozes";
   });
   // Voltar/avancar entre as paginas (setas do topo e botoes laterais do mouse), como no Discord.
@@ -165,6 +168,20 @@ function App() {
   const [chooseMicOnCloseOpen, setChooseMicOnCloseOpen] = useState(false);
   // Central de ajuda: "novidades" | "audio" | "guia" (null = fechada)
   const [helpTab, setHelpTab] = useState(null);
+  // Modo administrador (escondido): Ctrl+Shift+Alt+A abre a caixinha do codigo, ou o painel se ja estiver ligado.
+  const admin = useAdmin();
+  const [adminUnlockOpen, setAdminUnlockOpen] = useState(false);
+  const openAdmin = useCallback(() => {
+    if (admin.on) setPage("admin");
+    else setAdminUnlockOpen(true);
+  }, [admin.on, setPage]);
+  useEffect(() => installAdminShortcut(openAdmin), [openAdmin]);
+  useEffect(() => {
+    const onOpen = () => openAdmin();
+    window.addEventListener("vozlab:admin-open", onOpen);
+    return () => window.removeEventListener("vozlab:admin-open", onOpen);
+  }, [openAdmin]);
+  useEffect(() => { if (!admin.on && page === "admin") setPage("config"); }, [admin.on, page, setPage]);
   const guideCheckedRef = useRef(false);
   const [bootError, setBootError] = useState(null);
   const [bootStatus, setBootStatus] = useState(null);
@@ -913,7 +930,7 @@ function App() {
         }, { persist: false });
       } else {
         const targetId = lastActivePresetId || "alien";
-        const all = [...voicePresets, ...customVoices];
+        const all = [...voicePresets, ...customVoices, ...ADMIN_VOICES];
         const targetVoice = all.find((v) => v.id === targetId) || voicePresets.find(v => v.id === "alien") || voicePresets[0];
         applyVoicePreset(targetVoice);
       }
@@ -1458,6 +1475,11 @@ function App() {
                   />
                 </ErrorBoundary>
               )}
+              {page === "admin" && admin.on && (
+                <ErrorBoundary>
+                  <AdminPage state={state} call={call} setToast={setToast} applyVoicePreset={applyVoicePreset} setPage={setPage} />
+                </ErrorBoundary>
+              )}
               {page === "config" && (
                 <ErrorBoundary>
                   <ConfigPage
@@ -1502,6 +1524,15 @@ function App() {
       </div>
 
       {/* Modals */}
+      {adminUnlockOpen && (
+        <Suspense fallback={null}>
+          <AdminUnlock
+            unlock={unlockAdmin}
+            onClose={() => setAdminUnlockOpen(false)}
+            onUnlocked={() => { setAdminUnlockOpen(false); setPage("admin"); setToast("👑 Modo administrador ligado"); }}
+          />
+        </Suspense>
+      )}
       <AnimatePresence>
         {helpTab && (
           <HelpCenter
@@ -2024,7 +2055,7 @@ function TTSWidget() {
               <input
                 type="range"
                 min={0}
-                max={200}
+                max={admin.on ? 1000 : 200}
                 step={5}
                 value={volume}
                 onMouseDown={() => { volumeDraggingRef.current = true; }}

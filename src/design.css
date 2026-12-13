@@ -1290,9 +1290,40 @@ input[type=range] { touch-action: none; }
 .rmDrawText.mine:active, .rmDrawImage.mine:active { cursor: grabbing; }
 .rmDrawSticker { position: absolute; transform: translate(-50%, -50%); font-size: max(14px, calc(var(--bh, 640px) * .06)); line-height: 1; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .6)); user-select: none; }
 .rmDrawSticker.mine { pointer-events: auto; cursor: grab; }
+/* Efeitos de imagem do modo administrador (iguais aos da camada na tela de quem transmite) */
+.rmDrawLayer .fxw{position:absolute;inset:0;overflow:hidden;pointer-events:none;--c:#7c5cff}
+.rmDrawLayer .fxw img{position:absolute;width:var(--w);height:var(--h);object-fit:contain;border-radius:6px}
+.rmDrawLayer .fxw.fade{transition:opacity .6s;opacity:0}
+.rmDrawLayer .fx-cover img{inset:0;width:100%;height:100%;object-fit:cover;border-radius:0;animation:fxin .35s ease-out}
+.rmDrawLayer .fx-spin img,.rmDrawLayer .fx-shake img,.rmDrawLayer .fx-pulse img{left:calc(var(--x) - var(--w) / 2);top:calc(var(--y) - var(--h) / 2)}
+.rmDrawLayer .fx-spin img{animation:fxspin 1.2s linear infinite}
+.rmDrawLayer .fx-shake img{animation:fxshake .14s linear infinite}
+.rmDrawLayer .fx-pulse img{animation:fxpulse .55s ease-in-out infinite alternate}
+.rmDrawLayer .fx-bounce img{animation:fxbx 3.1s linear infinite alternate,fxby 2.3s linear infinite alternate,fxhue 4.6s steps(4) infinite}
+.rmDrawLayer .fx-blink img{animation:fxblink 2.4s step-end infinite}
+.rmDrawLayer .fx-tile{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr)}
+.rmDrawLayer .fx-tile img{position:static;width:100%;height:100%;object-fit:cover;border-radius:0;animation:fxin .3s ease-out backwards;animation-delay:calc(var(--i) * 70ms)}
+.rmDrawLayer .fx-split>div{position:absolute;inset:0;display:grid;opacity:0;animation:fxstage 4s step-end infinite}
+.rmDrawLayer .fx-split>div img{position:static;width:100%;height:100%;object-fit:cover;border-radius:0}
+.rmDrawLayer .fx-split>div:nth-child(2){animation-delay:1s}.rmDrawLayer .fx-split>div:nth-child(3){animation-delay:2s}.rmDrawLayer .fx-split>div:nth-child(4){animation-delay:3s}
+.rmDrawLayer .fx-rain img{top:-30%;left:var(--l);width:calc(var(--w) / 2);height:calc(var(--h) / 2);animation:fxfall var(--s) linear infinite;animation-delay:var(--d)}
+@keyframes fxin{from{transform:scale(.2);opacity:0}to{transform:none;opacity:1}}
+@keyframes fxspin{to{transform:rotate(360deg)}}
+@keyframes fxshake{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-6px,4px) rotate(-3deg)}50%{transform:translate(5px,-5px) rotate(2deg)}75%{transform:translate(-4px,-3px) rotate(3deg)}}
+@keyframes fxpulse{from{transform:scale(.75)}to{transform:scale(1.25)}}
+@keyframes fxbx{from{left:0}to{left:calc(100% - var(--w))}}
+@keyframes fxby{from{top:0}to{top:calc(100% - var(--h))}}
+@keyframes fxhue{to{filter:hue-rotate(360deg)}}
+@keyframes fxblink{0%{left:4%;top:6%;opacity:1}12%{left:4%;top:6%;opacity:0}25%{left:calc(96% - var(--w));top:55%;opacity:1}37%{left:calc(96% - var(--w));top:55%;opacity:0}50%{left:38%;top:calc(94% - var(--h));opacity:1}62%{left:38%;top:calc(94% - var(--h));opacity:0}75%{left:66%;top:4%;opacity:1}87%{left:66%;top:4%;opacity:0}}
+@keyframes fxstage{0%{opacity:1}25%{opacity:0}}
+@keyframes fxfall{from{top:-30%;transform:rotate(0)}to{top:110%;transform:rotate(540deg)}}
+.rmDrawLayer .fxw.mine{pointer-events:none}
 .rmDrawLaser { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #ff2d2d; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85), 0 0 14px 4px #ff2d2d; transition: left .05s linear, top .05s linear; }
 .rmDrawArrowHead { position: absolute; width: 0; height: 0; border-left: 16px solid var(--c); border-top: 9px solid transparent; border-bottom: 9px solid transparent; margin: -9px 0 0 -13px; transform-origin: 13px 9px; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .8)); }
 .rmDrawStickers { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: rgba(12, 12, 18, .92); border: 1px solid rgba(255, 255, 255, .12); }
+.rmAdminBar { display: flex; align-items: center; gap: 4px; padding-left: 6px; margin-left: 2px; border-left: 1px solid rgba(255, 200, 60, .35); }
+.rmAdminTag { font: 900 10.5px var(--font); letter-spacing: .06em; color: #ffd34d; text-shadow: 0 0 10px rgba(255, 200, 60, .6); white-space: nowrap; }
+.rmAdminBar select { padding: 5px 6px; border-radius: 7px; border: 1px solid rgba(255, 200, 60, .35); background: rgba(40, 30, 6, .8); color: #fff; font: 700 12px var(--font); cursor: pointer; }
 .rmDrawBar .rmDrawStickers button { font-size: 20px; padding: 4px 6px; }
 .rmDrawBar { position: absolute; top: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; max-width: 96%; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(12, 12, 18, .88); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
 .rmDrawBar button { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: none; border-radius: 7px; background: none; color: #fff; font: 700 12.5px var(--font); white-space: nowrap; cursor: pointer; }
@@ -1992,3 +2023,8 @@ body.resizingSidebar, body.resizingSidebar * { cursor: col-resize !important; us
 .helpCheck .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; }
 .helpCheck small { color: var(--text-muted); font-size: 12px; }
 .rmDrawBar ~ .rmPingHint { top: 58px; }
+
+/* Item "Administrador" na barra lateral (so aparece com o modo admin ligado) */
+.sidebar nav button.navAdmin { color: #ffcf4a; }
+.sidebar nav button.navAdmin svg { filter: drop-shadow(0 0 6px rgba(255, 207, 74, .7)); }
+.sidebar nav button.navAdmin.active { background: linear-gradient(90deg, rgba(255, 207, 74, .22), rgba(255, 138, 0, .08)); color: #ffe08a; }

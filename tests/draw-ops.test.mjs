@@ -77,3 +77,27 @@ test("arrow, laser and sticker ops", () => {
   // laser some rapido
   assert.deepEqual(expireDrawings([{ key: "A:laser", kind: "laser", at: 0 }], 1300), []);
 });
+
+test("tempo pedido e efeito de imagem: validados e respeitados", async () => {
+  const { drawTtl, cleanTtl, IMAGE_FX } = await import("../src/drawOps.js");
+  const forever = cleanDrawOp({ op: "image", id: "i", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src: PNG, ttl: 0, fx: "bounce" });
+  assert.equal(forever.ttl, 0);
+  assert.equal(forever.fx, "bounce");
+  assert.equal(drawTtl({ kind: "image", ttl: 0 }), Infinity);
+  assert.equal(cleanDrawOp({ op: "image", id: "i", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src: PNG, fx: "<script>" }).fx, undefined);
+  assert.equal(cleanDrawOp({ op: "text", id: "t", x: 0.5, y: 0.5, text: "oi", ttl: 10 }).ttl, 1000); // minimo 1 s
+  assert.equal(cleanDrawOp({ op: "text", id: "t", x: 0.5, y: 0.5, text: "oi", ttl: 1e12 }).ttl, 3600 * 1000);
+  assert.equal(cleanDrawOp({ op: "text", id: "t", x: 0.5, y: 0.5, text: "oi", ttl: -5 }).ttl, undefined);
+  assert.equal(cleanDrawOp({ op: "laser", id: "l", x: 0.5, y: 0.5, ttl: 0 }).ttl, undefined); // laser nunca fica
+  assert.equal(cleanTtl("abc"), undefined);
+  assert.ok(IMAGE_FX.includes("split"));
+  // Na lista: "para sempre" nao expira, 30 s expira depois de 30 s.
+  let items = [];
+  items = applyDrawOp(items, { stream: "S", from: "A", op: forever, at: 0 });
+  items = applyDrawOp(items, { stream: "S", from: "A", op: cleanDrawOp({ op: "text", id: "t", x: 0.5, y: 0.5, text: "oi", ttl: 30000 }), at: 0 });
+  assert.equal(expireDrawings(items, 10 * 60 * 1000).length, 1);
+  assert.equal(expireDrawings(items, 20000).length, 2);
+  // Mover mantem o tempo pedido.
+  items = applyDrawOp(items, { stream: "S", from: "A", op: { op: "move", id: "i", x: 0.2, y: 0.2 }, at: 5 });
+  assert.equal(items.find((item) => item.key === "A:i").ttl, 0);
+});

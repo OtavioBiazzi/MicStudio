@@ -1644,6 +1644,11 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.18.0": `### Versão 2.18.0
+
+- **Marcações na tela mais estáveis:** a camada por cima da tela de quem transmite só some quando a última marcação acaba. Antes, apontar no meio de um desenho podia esconder o desenho antes da hora.
+- **Compatibilidade:** quem transmite precisa desta versão para ver todos os tipos de marcação que os amigos mandam. Atualize para não perder nada.
+`,
   "v2.17.3": `### Versão 2.17.3
 
 - **Imagem do mesmo tamanho dos dois lados:** com monitores em escalas diferentes (ex.: 100% e 125%), o Windows reescalava a camada por cima da tela e a imagem aparecia maior ou menor do que no app. Agora a camada sempre volta ao tamanho exato da tela transmitida.

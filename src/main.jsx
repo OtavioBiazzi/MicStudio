@@ -48,6 +48,7 @@ const OnlineSoundsPage = lazy(() => import("./components/OnlineSoundsPage").then
 const ProfilesPage = lazy(() => import("./components/ProfilesPage.jsx").then((m) => ({ default: m.ProfilesPage })));
 const VoiceLabPage = lazy(() => import("./components/VoiceLabPage").then((m) => ({ default: m.VoiceLabPage })));
 import { setLocalProfile } from "./screenShare";
+import { mergeState } from "./stateMerge";
 import { ConfigPage, colorPalettes } from "./components/ConfigPage";
 
 // Modals
@@ -631,7 +632,12 @@ function App() {
         controlsOptimisticRef.current = null;
         if (nextState.controls) latestControlsRef.current = nextState.controls;
       }
-      return nextState;
+      // Sem nada novo, devolve o mesmo objeto: o React nao redesenha a interface a cada consulta ao backend.
+      const merged = mergeState(prev, nextState);
+      if (merged !== nextState && merged.controls && !(optimistic && Date.now() < optimistic.until)) {
+        latestControlsRef.current = merged.controls;
+      }
+      return merged;
     });
   };
 
@@ -1181,6 +1187,8 @@ function App() {
           .then((res) => setToast(`🎬 Clipe de ${duration}s salvo!`))
           .catch((e) => setToast("Erro ao clipar: " + e.message));
       }
+      // Com a janela minimizada o Chromium segura os timers: manda o ajuste ja, sem esperar a pausa de 60 ms.
+      controlsFlushRef.current?.();
     });
   }, [state, bypassActive, toggleBypass, updateControls, toggleMute, call, selectedRecordDevices]);
 
@@ -1725,9 +1733,17 @@ function TTSWidget() {
         console.error("Error fetching state:", err);
       }
     };
+    // So consulta com o widget na tela; ao voltar (foco/visivel) confere na hora.
     fetchSettings();
-    const interval = setInterval(fetchSettings, 2000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => { if (!document.hidden) fetchSettings(); }, 3000);
+    const onShow = () => { if (!document.hidden) fetchSettings(); };
+    window.addEventListener("focus", onShow);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", onShow);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, []);
 
   useEffect(() => {

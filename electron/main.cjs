@@ -17,9 +17,10 @@ const screenShare = require("./screenshare.cjs");
 //   Windows (EcoQoS) segurava a decodificacao, e a tela do amigo travava. O Discord tambem nao deixa isso acontecer.
 // Tudo numa linha so: chamar appendSwitch("disable-features") duas vezes faz a segunda apagar a primeira.
 app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion,UseEcoQoSForBackgroundProcess");
-app.commandLine.appendSwitch("disable-renderer-backgrounding");
-app.commandLine.appendSwitch("disable-background-timer-throttling");
-app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+// Fora de sala o Chromium pode "descansar" a interface minimizada/na bandeja (timers e desenho mais lentos), o que
+// deixa o app leve em segundo plano. Antes isso era desligado para o app inteiro, sempre; agora so as janelas que
+// precisam ficam acordadas: a principal enquanto estiver numa sala (setBackgroundThrottling em "screen:status") e as
+// janelas fixas de tela do amigo (backgroundThrottling: false). O audio roda no backend e nao e afetado.
 
 const ROOT = __dirname.endsWith("electron") ? path.join(__dirname, "..") : process.cwd();
 const API = "http://127.0.0.1:38717";
@@ -669,7 +670,7 @@ function watchWindowLayout(win) {
   win.webContents.on("zoom-changed", () => win.webContents.setZoomFactor(1));
   // Diagnostico: se a pagina sair do lugar, anota as medidas em window-layout.log (pasta de dados do app).
   const diag = setInterval(async () => {
-    if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
+    if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized() || !win.isFocused()) return;
     try {
       const info = await win.webContents.executeJavaScript(`(() => {
         const pick = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), e.scrollLeft, e.scrollTop]; };
@@ -686,7 +687,7 @@ function watchWindowLayout(win) {
       const line = `${new Date().toISOString()} janela=${win.getContentSize().join("x")} max=${win.isMaximized()} zoom=${win.webContents.getZoomFactor()} ${JSON.stringify(info)}\n`;
       require("fs").appendFile(path.join(app.getPath("userData"), "window-layout.log"), line, () => {});
     } catch {}
-  }, 5000);
+  }, 15000);
   win.once("closed", () => clearInterval(diag));
 }
 
@@ -732,6 +733,7 @@ function createWindow({ show = true, wake = false } = {}) {
     if (!name.startsWith("vozlab-popout")) return;
     popoutWindows.set(name, child);
     child.setMenuBarVisibility(false);
+    child.webContents.setBackgroundThrottling(false); // tela do amigo: nunca desacelera, nem com um jogo na frente
     child.setAlwaysOnTop(true, "screen-saver"); // por cima ate de jogo em janela sem borda
     child.on("closed", () => { if (popoutWindows.get(name) === child) popoutWindows.delete(name); });
   });

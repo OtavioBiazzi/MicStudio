@@ -129,7 +129,7 @@ function createPingOverlay({ BrowserWindow, screen, desktopCapturer, windowRect 
         hasShadow: false,
         show: false,
         backgroundColor: "#00000000",
-        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
       });
       win.setIgnoreMouseEvents(true);
       // Fora da captura: quem assiste ja ve a marquinha no app; sem isso ela iria junto no video (duplicada e atrasada).

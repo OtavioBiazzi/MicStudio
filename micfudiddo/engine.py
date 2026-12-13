@@ -956,6 +956,10 @@ class AudioEngine:
             return silence, silence
 
     def _read_soundboard_mix(self, frames: int) -> tuple[np.ndarray, np.ndarray, bool]:
+        if not self._playbacks:
+            # Nenhum som tocando (o caso comum): sem montar quatro mixes vazios a cada bloco de audio.
+            silence = np.zeros(int(frames), dtype=np.float32)
+            return silence, silence, False
         virtual_normal_mix = np.zeros(int(frames), dtype=np.float32)
         virtual_priority_mix = np.zeros(int(frames), dtype=np.float32)
         local_normal_mix = np.zeros(int(frames), dtype=np.float32)

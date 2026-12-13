@@ -1052,6 +1052,7 @@ export function pingFailureText(reason, name = "Ele") {
     case "window-minimized": return `A janela que ${name} transmite está minimizada. A marca não apareceu na tela dele.`;
     case "window-gone": return `A janela que ${name} transmite foi fechada. A marca não apareceu na tela dele.`;
     case "no-display": return `Não deu para achar o monitor que ${name} transmite. A marca não apareceu na tela dele.`;
+    case "exclusive-fullscreen": return `${name} está num jogo em tela cheia exclusiva, e aí o Windows não deixa nada aparecer por cima do jogo. Peça para ele colocar o jogo em "Janela sem bordas" (Borderless) nas opções de vídeo.`;
     case "no-app": return `${name} está usando o VozLab pelo navegador. A marca só aparece no app instalado.`;
     default: return `A marca não apareceu na tela de ${name}.`;
   }

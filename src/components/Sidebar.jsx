@@ -53,8 +53,10 @@ import {
   Flask,
   GearSix,
   UserSwitch,
-  Screencast
+  Screencast,
+  Crown
 } from "@phosphor-icons/react";
+import { useAdmin } from "../adminMode.js";
 
 export const sections = [
   {
@@ -80,7 +82,9 @@ export const sections = [
   }
 ];
 
-export const NAV_PAGES = sections.flatMap((section) => section.pages);
+const ADMIN_SECTION = { label: "Admin", pages: [{ id: "admin", label: "Administrador", icon: Crown }] };
+
+export const NAV_PAGES = [...sections, ADMIN_SECTION].flatMap((section) => section.pages);
 
 export function Sidebar({
   page,
@@ -88,6 +92,8 @@ export function Sidebar({
   roomDock = null,
   userPanel = null
 }) {
+  const admin = useAdmin();
+  const visible = admin.on ? [...sections, ADMIN_SECTION] : sections;
   return (
     <aside className="sidebar">
       <SidebarResizer />
@@ -115,7 +121,7 @@ export function Sidebar({
       </div>
 
       <nav>
-        {sections.map((section) => (
+        {visible.map((section) => (
           <div className="nav-section" key={section.label}>
             <span className="nav-label">{section.label}</span>
             {section.pages.map((item) => {
@@ -123,7 +129,7 @@ export function Sidebar({
               const active = page === item.id;
               return (
                 <motion.button
-                  className={active ? "active" : ""}
+                  className={`${active ? "active" : ""} ${item.id === "admin" ? "navAdmin" : ""}`}
                   aria-current={active ? "page" : undefined}
                   key={item.id}
                   onClick={() => setPage(item.id)}

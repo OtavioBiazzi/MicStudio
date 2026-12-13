@@ -9,5 +9,5 @@ pystray>=0.19.5
 pillow>=10.4
 pyinstaller>=6.11
 imageio-ffmpeg>=0.5.1
-yt-dlp>=2025.02.19
+yt-dlp[default]>=2026.12.12
 edge-tts>=6.1.13

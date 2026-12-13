@@ -296,6 +296,24 @@ def window_rect(hwnd) -> dict:
         return {"ok": False, "reason": "error"}
 
 
+# SHQueryUserNotificationState: 3 = QUNS_RUNNING_D3D_FULL_SCREEN (jogo em tela cheia exclusiva).
+_QUNS_RUNNING_D3D_FULL_SCREEN = 3
+
+
+def exclusive_fullscreen() -> dict:
+    """Um jogo esta em tela cheia exclusiva? Nesse modo o Windows nao desenha nenhuma janela por cima do jogo
+    (nem a camada das marcacoes). {"ok": True, "exclusive": bool} ou {"ok": False, "reason": "..."}."""
+    if os.name != "nt":
+        return {"ok": False, "reason": "not-windows"}
+    try:
+        state = ctypes.c_int(0)
+        if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:
+            return {"ok": False, "reason": "error"}
+        return {"ok": True, "exclusive": state.value == _QUNS_RUNNING_D3D_FULL_SCREEN}
+    except Exception:
+        return {"ok": False, "reason": "error"}
+
+
 def foreground_process_name() -> str:
     """Nome do programa da janela em primeiro plano (ex.: 'discord.exe'), ou '' se nao der para saber."""
     if os.name != "nt":

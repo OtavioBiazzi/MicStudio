@@ -10,13 +10,16 @@
 
 import { useSyncExternalStore } from "react";
 import { applyDrawOp, cleanDrawOp, expireDrawings, drawTtl } from "./drawOps.js";
+import { adminTtlMs } from "./adminMode.js";
 
 // Qualidade igual a do Discord: resolucao + quadros por segundo.
+// Bitrate (teto por pessoa assistindo) perto do que o Discord usa: antes 1080p60 pedia ~8 Mbps e "Original" 60 fps
+// ~23 Mbps para CADA amigo, o que entupia o upload pelo Radmin. Tela parada gasta bem menos que o teto.
 export const RESOLUTIONS = [
-  { id: "720", label: "720p", width: 1280, height: 720, bitrate: 2_500_000 },
-  { id: "1080", label: "1080p", width: 1920, height: 1080, bitrate: 5_000_000 },
-  { id: "1440", label: "1440p", width: 2560, height: 1440, bitrate: 9_000_000 },
-  { id: "source", label: "Original", width: 3840, height: 2160, bitrate: 14_000_000 }
+  { id: "720", label: "720p", width: 1280, height: 720, bitrate: 1_800_000 },
+  { id: "1080", label: "1080p", width: 1920, height: 1080, bitrate: 3_500_000 },
+  { id: "1440", label: "1440p", width: 2560, height: 1440, bitrate: 6_000_000 },
+  { id: "source", label: "Original", width: 3840, height: 2160, bitrate: 9_000_000 }
 ];
 export const FRAME_RATES = [15, 30, 60];
 export const AUDIO_MODES = {
@@ -28,7 +31,7 @@ export const AUDIO_MODES = {
 export function streamPreset(resolution = "1080", fps = 30) {
   const res = RESOLUTIONS.find((item) => item.id === resolution) || RESOLUTIONS[1];
   const rate = FRAME_RATES.includes(Number(fps)) ? Number(fps) : 30;
-  const bitrate = Math.round(res.bitrate * Math.pow(rate / 30, 0.7));
+  const bitrate = Math.round(res.bitrate * Math.pow(rate / 30, 0.5));
   return { ...res, resolution: res.id, fps: rate, bitrate, label: `${res.label} · ${rate} fps` };
 }
 
@@ -1052,6 +1055,7 @@ export function pingFailureText(reason, name = "Ele") {
     case "window-minimized": return `A janela que ${name} transmite está minimizada. A marca não apareceu na tela dele.`;
     case "window-gone": return `A janela que ${name} transmite foi fechada. A marca não apareceu na tela dele.`;
     case "no-display": return `Não deu para achar o monitor que ${name} transmite. A marca não apareceu na tela dele.`;
+    case "exclusive-fullscreen": return `${name} está num jogo em tela cheia exclusiva, e aí o Windows não deixa nada aparecer por cima do jogo. Peça para ele colocar o jogo em "Janela sem bordas" (Borderless) nas opções de vídeo.`;
     case "no-app": return `${name} está usando o VozLab pelo navegador. A marca só aparece no app instalado.`;
     default: return `A marca não apareceu na tela de ${name}.`;
   }
@@ -1063,10 +1067,32 @@ function showPingNotice(stream, text) {
   pingNoticeTimer = setTimeout(() => setState({ pingNotice: null }), 5000);
 }
 
+// Desenhos so existem a partir da 2.16: quem transmite numa versao mais antiga recebe o Alt + clique mas ignora os
+// desenhos. Sem resposta ao desenho em 4 s, avisa (no maximo uma vez por minuto) que ele precisa atualizar.
+const pendingDrawAcks = new Map();
+const lastDrawWarn = new Map();
+function expectDrawAck(streamId) {
+  clearTimeout(pendingDrawAcks.get(streamId));
+  pendingDrawAcks.set(streamId, setTimeout(() => {
+    pendingDrawAcks.delete(streamId);
+    if (Date.now() - (lastDrawWarn.get(streamId) || 0) < 60000) return;
+    lastDrawWarn.set(streamId, Date.now());
+    const owner = memberById(streamId);
+    showPingNotice(streamId, `${owner?.name || "Quem transmite"} não recebeu os desenhos: ele precisa atualizar o VozLab (2.16 ou mais nova). O Alt + clique funciona porque já existia antes.`);
+  }, PING_ACK_MS));
+}
+
 function pingAcked(from, data) {
   if (String(data?.stream || "") !== from) return; // so quem transmite responde pela propria tela
-  clearTimeout(pendingAcks.get(from));
-  pendingAcks.delete(from);
+  // Resposta de desenho (2.17.4+) ou sem marca (2.16-2.17.3, que tambem respondiam desenhos).
+  if (data.for === "draw" || !data.for) {
+    clearTimeout(pendingDrawAcks.get(from));
+    pendingDrawAcks.delete(from);
+  }
+  if (data.for !== "draw") {
+    clearTimeout(pendingAcks.get(from));
+    pendingAcks.delete(from);
+  }
   if (data.ok) {
     if (state.pingNotice?.stream === from) setState({ pingNotice: null });
     return;
@@ -1118,6 +1144,7 @@ function scheduleDrawExpire() {
   clearTimeout(drawExpireTimer);
   if (!state.drawings?.length) return;
   const next = Math.min(...state.drawings.map((item) => item.at + drawTtl(item))) - Date.now();
+  if (!Number.isFinite(next)) return; // so tem coisa "para sempre" (modo administrador)
   drawExpireTimer = setTimeout(() => {
     setState((current) => ({ drawings: expireDrawings(current.drawings) }));
     scheduleDrawExpire();
@@ -1132,7 +1159,9 @@ function applyDraw(stream, from, op) {
 // Manda uma operacao de desenho (op: stroke, text, image, move, remove, clear) para todo mundo da sala.
 export function sendDraw(streamId, rawOp) {
   if (state.phase !== "room" || !streamId) return false;
-  const op = cleanDrawOp(rawOp);
+  // Modo administrador: o tempo na tela vai junto (quem transmite precisa da versao 2.18.0+ para respeitar).
+  const ttl = rawOp && rawOp.ttl === undefined ? adminTtlMs(rawOp.op) : undefined;
+  const op = cleanDrawOp(ttl === undefined ? rawOp : { ...rawOp, ttl });
   if (!op) return false;
   applyDraw(streamId, state.me, op);
   if (streamId === state.me) showOnMyScreen(state.me, op); // quem transmite desenhando na propria tela
@@ -1142,7 +1171,7 @@ export function sendDraw(streamId, rawOp) {
   // Na primeira coisa nova, espera a resposta de quem transmite (mesmo esquema do apontar).
   if (streamId !== state.me && (op.op === "text" || op.op === "image" || (op.op === "stroke" && !drawAckAsked.has(op.id)))) {
     drawAckAsked.add(op.id);
-    expectPingAck(streamId);
+    expectDrawAck(streamId);
   }
   return true;
 }
@@ -1157,7 +1186,7 @@ function receiveDraw(from, data) {
   const result = showOnMyScreen(from, op);
   if (op.op === "text" || op.op === "image" || (op.op === "stroke" && !drawAcked.has(`${from}:${op.id}`))) {
     drawAcked.add(`${from}:${op.id}`);
-    Promise.resolve(result).then((value) => signal(from, { kind: "ping-ack", stream, ok: Boolean(value?.ok), reason: value?.reason || "" }));
+    Promise.resolve(result).then((value) => signal(from, { kind: "ping-ack", for: "draw", stream, ok: Boolean(value?.ok), reason: value?.reason || "" }));
   }
 }
 const drawAcked = new Set();
@@ -1370,7 +1399,12 @@ function closeOutgoing(memberId, { notify = true } = {}) {
 function syncWatchers() {
   const ids = [...outgoing.entries()].filter(([, peer]) => peer.pc.connectionState === "connected").map(([id]) => id);
   if (ids.join() !== state.watchers.join()) {
+    const shareChanged = watcherShare(ids.length) !== watcherShare(state.watchers.length);
     setState({ watchers: ids });
+    if (shareChanged && state.share) {
+      const preset = streamPreset(state.share.resolution, state.share.fps);
+      for (const peer of outgoing.values()) applyEncoding(peer.videoSender, preset, peer.level);
+    }
     // Todo mundo na sala ve quem esta assistindo cada tela (igual ao Discord).
     if (state.share) announceShare();
   }
@@ -1393,10 +1427,18 @@ export const ADAPT_LEVELS = [
   { bitrate: 0.25, scale: 2, fps: 0.5 }
 ];
 
-export function adaptedEncoding(preset, level = 0) {
+// Cada pessoa assistindo recebe uma copia propria do video (vai direto do seu PC, sem servidor no meio), entao o
+// upload soma. Com mais gente o teto de cada um cai um pouco para nao estourar a internet de quem transmite.
+export function watcherShare(watchers = 1) {
+  if (watchers >= 5) return 0.65;
+  if (watchers >= 3) return 0.8;
+  return 1;
+}
+
+export function adaptedEncoding(preset, level = 0, watchers = 1) {
   const step = ADAPT_LEVELS[Math.max(0, Math.min(ADAPT_LEVELS.length - 1, level))];
   return {
-    maxBitrate: Math.round(preset.bitrate * step.bitrate),
+    maxBitrate: Math.round(preset.bitrate * step.bitrate * watcherShare(watchers)),
     scaleResolutionDownBy: step.scale,
     maxFramerate: Math.max(15, Math.round(preset.fps * step.fps))
   };
@@ -1407,7 +1449,7 @@ async function applyEncoding(sender, preset = streamPreset(), level = 0) {
   try {
     const params = sender.getParameters();
     params.encodings = params.encodings?.length ? params.encodings : [{}];
-    Object.assign(params.encodings[0], adaptedEncoding(preset, level));
+    Object.assign(params.encodings[0], adaptedEncoding(preset, level, outgoing.size));
     params.degradationPreference = preset.fps >= 60 ? "maintain-framerate" : "balanced";
     await sender.setParameters(params);
   } catch {}
@@ -1451,6 +1493,10 @@ async function adaptWatcher(peer) {
   let lost = 0;
   let rttMs = 0;
   report.forEach((item) => {
+    if (item.type === "outbound-rtp" && item.kind === "video") {
+      const kind = encoderKind(item);
+      if (kind) peer.encoder = kind;
+    }
     if (item.type === "remote-inbound-rtp" && item.kind === "video") {
       lost = Math.max(lost, Number(item.fractionLost) || 0);
       if (item.roundTripTime != null) rttMs = Math.max(rttMs, item.roundTripTime * 1000);
@@ -1466,6 +1512,40 @@ async function adaptWatcher(peer) {
   }
 }
 
+const MIN_CAPTURE_FPS = 5;
+// Previa da propria tela: quem transmite ja esta vendo a tela de verdade, entao a previa so precisa mostrar que esta
+// funcionando. Antes era a captura inteira (1080p/1440p a 60 fps) desenhada na janela do VozLab, que continua
+// desenhando mesmo atras do jogo: mais trabalho para a placa de video no meio da partida.
+export const OWN_PREVIEW = { width: 960, height: 540, fps: 10 };
+
+// Mesmo formato da tela (senao as marcacoes na previa caem no lugar errado), so que menor e com menos quadros.
+export function previewConstraints({ width = 0, height = 0 } = {}) {
+  const frameRate = { max: OWN_PREVIEW.fps };
+  if (!(width > 0 && height > 0)) return { width: { max: OWN_PREVIEW.width }, height: { max: OWN_PREVIEW.height }, frameRate };
+  const scale = Math.min(1, OWN_PREVIEW.width / width, OWN_PREVIEW.height / height);
+  return { width: { ideal: Math.round(width * scale) }, height: { ideal: Math.round(height * scale) }, frameRate };
+}
+
+export async function makeOwnPreview(track) {
+  if (!track?.clone) return null;
+  const preview = track.clone();
+  try {
+    await preview.applyConstraints(previewConstraints(track.getSettings?.() || {}));
+  } catch {}
+  return new MediaStream([preview]);
+}
+
+// Quem esta codificando o video: placa de video (leve) ou processador (pesa no jogo). Vem do getStats de quem envia.
+export function encoderKind(rtp) {
+  if (!rtp) return "";
+  if (rtp.powerEfficientEncoder === true) return "gpu";
+  const name = String(rtp.encoderImplementation || "");
+  if (!name || /unknown/i.test(name)) return "";
+  if (/openh264|libvpx|libaom|dav1d|software/i.test(name)) return "cpu";
+  if (/mediafoundation|nvenc|amf|qsv|external|accelerat|hardware|d3d/i.test(name)) return "gpu";
+  return rtp.powerEfficientEncoder === false ? "cpu" : "";
+}
+
 async function captureVideo(sourceId, preset) {
   const video = {
     mandatory: {
@@ -1474,7 +1554,9 @@ async function captureVideo(sourceId, preset) {
       maxWidth: preset.width,
       maxHeight: preset.height,
       maxFrameRate: preset.fps,
-      minFrameRate: Math.min(15, preset.fps)
+      // Minimo baixo: com a tela parada o Chromium repetia o mesmo quadro 15x por segundo so para cumprir o minimo, e
+      // cada repeticao era codificada de novo para cada pessoa assistindo. 5 por segundo basta para quem entra agora.
+      minFrameRate: Math.min(MIN_CAPTURE_FPS, preset.fps)
     }
   };
   let stream;
@@ -1639,7 +1721,9 @@ export async function startShare({ sourceId, sourceName, isScreen = true, resolu
   }
   const video = videoStream.getVideoTracks()[0] || null;
   const stream = new MediaStream([video, ...(audio ? [audio] : [])].filter(Boolean));
+  const preview = await makeOwnPreview(video);
   const old = state.share?.stream;
+  const oldPreview = state.share?.preview;
   for (const peer of outgoing.values()) {
     try { await peer.videoSender?.replaceTrack(video); } catch {}
     try { await peer.audioSender?.replaceTrack(audio); } catch {}
@@ -1647,10 +1731,11 @@ export async function startShare({ sourceId, sourceName, isScreen = true, resolu
   }
   watchTrackEnd(stream);
   old?.getVideoTracks().forEach((track) => track.stop());
+  oldPreview?.getTracks().forEach((track) => track.stop());
   saveHostPrefs({ resolution: preset.resolution, fps: preset.fps, audioMode: mode === "system" && audioMode === "app" ? "app" : mode, lastSourceId: sourceId });
   setState({
     share: {
-      stream, sourceId, sourceName, isScreen, resolution: preset.resolution, fps: preset.fps, label: preset.label,
+      stream, preview, sourceId, sourceName, isScreen, resolution: preset.resolution, fps: preset.fps, label: preset.label,
       audioMode: mode, hasAudio: Boolean(audio), audioSources: audio ? tapSession?.sources || [] : []
     }
   });
@@ -1665,6 +1750,7 @@ export async function stopShare({ silent = false, reason = "" } = {}) {
   for (const id of [...outgoing.keys()]) closeOutgoing(id, { notify: true });
   stopTapAudio();
   share.stream.getTracks().forEach((track) => track.stop());
+  share.preview?.getTracks().forEach((track) => track.stop());
   api()?.drawOverlay?.({ hide: true });
   setState((current) => ({ share: null, watchers: [], drawings: (current.drawings || []).filter((item) => item.stream !== state.me), ...(reason ? { error: reason } : {}) }));
   if (!silent) announceShare();
@@ -1730,6 +1816,12 @@ function ensureStats() {
     if (state.share) {
       const reduced = [...outgoing.values()].some((peer) => peer.level > (peer.minLevel || 0)); // "leve" pedido por quem assiste nao conta
       if (Boolean(state.share.reduced) !== reduced) setState({ share: { ...state.share, reduced } });
+      const kinds = [...outgoing.values()].map((peer) => peer.encoder).filter(Boolean);
+      const encoder = kinds.includes("cpu") ? "cpu" : kinds[0] || "";
+      if (encoder && state.share.encoder !== encoder) {
+        setState({ share: { ...state.share, encoder } });
+        if (encoder === "cpu") console.warn("[VozLab] O video da transmissao esta sendo codificado pelo processador.");
+      }
     }
     syncWatchers();
   }, 1000);

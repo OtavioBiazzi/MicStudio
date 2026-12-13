@@ -13,6 +13,7 @@ import { ContextMenu } from "./ContextMenu";
 import { LevelToggle, SoundLevelChoice } from "./LevelToggle";
 import { PcAudioButton } from "./PcAudioButton";
 import "./soundboard.css";
+import { useAdmin, ADMIN_LIMITS } from "../adminMode.js";
 
 // Card de som: memoizado. So re-renderiza quando o proprio som, o estado de tocar/favorito/ativo muda,
 // e nao a cada atualizacao do estado global (antes eram ~270 cards refeitos por ciclo).
@@ -794,6 +795,7 @@ export function SoundboardQuickPanel({
   const [name, setName] = useState(sound.name);
   const [shortcut, setShortcut] = useState(sound.shortcut || "");
   const [volume, setVolume] = useState(sound.volume);
+  const adminOn = useAdmin().on;
   const [loop, setLoop] = useState(!!sound.loop);
   const [levelMode, setLevelMode] = useState(sound.level_mode || "auto");
   useEffect(() => { setLevelMode(sound.level_mode || "auto"); }, [sound.id, sound.level_mode]);
@@ -991,7 +993,7 @@ export function SoundboardQuickPanel({
             <div className="panelSlider" style={{ marginBottom: 12 }}>
               <span className="sliderLabel">Volume</span>
               <input
-                type="range" min={0} max={1.5} step={0.01}
+                type="range" min={0} max={adminOn ? ADMIN_LIMITS.soundVolume : 1.5} step={0.01}
                 value={volume}
                 onChange={(e) => changeVolume(Number(e.target.value))}
               />

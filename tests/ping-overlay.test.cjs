@@ -114,3 +114,43 @@ test("the overlay snaps back to the screen size when Windows rescales it (mixed 
   overlay.destroy();
   assert.deepEqual(fake.windows[0].bounds, RIGHT.bounds);
 });
+
+test("imagem 'para sempre' (modo administrador) nao deixa a camada sumir; Limpar libera", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const fake = fakeElectron({ displays: [LEFT] });
+  const overlay = createPingOverlay(fake);
+  const src = "data:image/png;base64,iVBORw0KGgo=";
+  await overlay.draw({ sourceId: "screen:0:0", from: "A", op: { op: "image", id: "i", x: 0.5, y: 0.5, w: 0.2, h: 0.2, src, ttl: 0, fx: "bounce" } });
+  const win = fake.windows[0];
+  let hidden = 0;
+  win.hide = () => { hidden += 1; };
+  await overlay.show({ sourceId: "screen:0:0", x: 0.5, y: 0.5, name: "B" }); // um ping no meio nao pode esconder
+  t.mock.timers.tick(60 * 60 * 1000);
+  assert.equal(hidden, 0);
+  await overlay.draw({ sourceId: "screen:0:0", from: "*", op: { op: "clear" } });
+  t.mock.timers.tick(7000);
+  assert.equal(hidden, 1);
+  // 30 s: fica ate o tempo acabar.
+  await overlay.draw({ sourceId: "screen:0:0", from: "A", op: { op: "text", id: "t", x: 0.5, y: 0.5, text: "oi", ttl: 30000 } });
+  t.mock.timers.tick(20000);
+  assert.equal(hidden, 1);
+  t.mock.timers.tick(12000);
+  assert.equal(hidden, 2);
+  overlay.destroy();
+});
+
+test("a game in exclusive full screen hides the overlay, so the answer says why", async () => {
+  const fake = fakeElectron({ displays: [LEFT] });
+  let exclusive = true;
+  let asked = 0;
+  const overlay = createPingOverlay({ ...fake, fullscreenState: async () => { asked += 1; return { ok: true, exclusive }; } });
+  assert.deepEqual(await overlay.show({ sourceId: "screen:0:0", x: 0.5, y: 0.5 }), { ok: false, reason: "exclusive-fullscreen" });
+  assert.deepEqual(await overlay.draw({ sourceId: "screen:0:0", from: "a", op: { op: "stroke", id: "s1", pts: [0.1, 0.1, 0.2, 0.2] } }), { ok: false, reason: "exclusive-fullscreen" });
+  assert.equal(asked, 1); // pergunta no maximo a cada 2 s
+  assert.equal(fake.windows.length, 1); // a camada aparece do mesmo jeito
+  overlay.destroy();
+
+  const fine = createPingOverlay({ ...fakeElectron({ displays: [LEFT] }), fullscreenState: async () => { throw new Error("backend off"); } });
+  assert.deepEqual(await fine.show({ sourceId: "screen:0:0", x: 0.5, y: 0.5 }), { ok: true });
+  fine.destroy();
+});

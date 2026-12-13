@@ -29,6 +29,46 @@ def _set_low_process_priority() -> None:
         pass
 
 
+def _js_runtimes() -> dict:
+    """Programas de JavaScript que o yt-dlp pode usar para resolver os desafios do YouTube.
+
+    Desde o fim de 2025 o YouTube so entrega o audio para quem resolve um desafio em JavaScript.
+    O deno (se a pessoa tiver instalado) tem prioridade; senao usa o proprio Electron do VozLab
+    rodando como Node (o backend recebe o caminho em VOZLAB_NODE_PATH) ou um node do sistema.
+    """
+    import os
+
+    runtimes: dict = {"deno": {}}
+    node_path = str(os.environ.get("VOZLAB_NODE_PATH") or "").strip()
+    if node_path and Path(node_path).exists():
+        # O executavel do Electron se comporta como Node com esta variavel.
+        os.environ["ELECTRON_RUN_AS_NODE"] = "1"
+        runtimes["node"] = {"path": node_path}
+    else:
+        runtimes["node"] = {}
+    return runtimes
+
+
+def _friendly_error(exc: Exception, used_cookies: bool) -> str:
+    text = str(exc)
+    low = text.lower()
+    if "sign in to confirm" in low or "not a bot" in low:
+        if used_cookies:
+            return "O YouTube pediu login (anti-robo). Entre no YouTube no navegador e tente de novo."
+        return "O YouTube bloqueou o download por suspeita de robo. Espere uns minutos e tente de novo."
+    if "private video" in low:
+        return "Esse video e privado."
+    if "age" in low and ("restricted" in low or "confirm your age" in low):
+        return "Video com restricao de idade: o YouTube so libera com login."
+    if "video unavailable" in low or "this video is not available" in low:
+        return "Video indisponivel (removido ou bloqueado no Brasil)."
+    if "requested format is not available" in low or "http error 403" in low:
+        return "O YouTube recusou o download. Atualize o VozLab para a versao mais nova e tente de novo."
+    if "unsupported url" in low:
+        return "Link nao suportado. Cole o link do video do YouTube ou TikTok."
+    return text.replace("ERROR: ", "").strip()
+
+
 def run_youtube_download_worker(job_path: str) -> int:
     _set_low_process_priority()
     job = json.loads(Path(job_path).read_text(encoding="utf-8-sig"))
@@ -71,6 +111,7 @@ def run_youtube_download_worker(job_path: str) -> int:
             elif d.get("status") == "finished":
                 status("Convertendo audio...")
 
+        js_runtimes = _js_runtimes()
         last_err = None
         info = None
         status("Iniciando download...")
@@ -91,7 +132,9 @@ def run_youtube_download_worker(job_path: str) -> int:
                 "quiet": True,
                 "no_warnings": True,
                 "progress_hooks": [hook],
-                "extractor_args": {"youtube": {"player_client": ["android", "web"]}},
+                # Sem forcar player_client: o cliente "android" passou a exigir token e quebrou os downloads.
+                # Os clientes padrao do yt-dlp acompanham as mudancas do YouTube.
+                "js_runtimes": js_runtimes,
                 "retries": 3,
                 "fragment_retries": 3,
             }
@@ -133,5 +176,6 @@ def run_youtube_download_worker(job_path: str) -> int:
         if "CANCELLED" in str(exc) or cancelled():
             status("Importacao cancelada.", state="cancelled")
             return 2
-        status(f"Erro: {exc}", state="error", error=str(exc))
+        message = _friendly_error(exc, use_browser_cookies)
+        status(f"Erro: {message}", state="error", error=str(exc))
         return 1

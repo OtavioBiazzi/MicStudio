@@ -19,7 +19,8 @@ import {
   saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName,
   pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat, sendDraw, clearMyScreenDrawings
 } from "../screenShare";
-import { simplifyPoints, MAX_IMAGE_CHARS, STICKERS } from "../drawOps.js";
+import { simplifyPoints, MAX_IMAGE_CHARS, STICKERS, FX_IN_PLACE } from "../drawOps.js";
+import { useAdmin, getAdmin, FX_CHOICES, TTL_CHOICES, setAdminTtl, setAdminPref, adminImagePlacement } from "../adminMode.js";
 
 const RADMIN_URL = "https://www.radmin-vpn.com/br/";
 const AVATAR_COLORS = ["#7c5cff", "#ff6b9d", "#2ec4b6", "#ff9f1c", "#4d96ff", "#e056fd", "#6ab04c", "#f0932b"];
@@ -205,6 +206,35 @@ export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize
         const mine = editable && item.from === me;
         const style = { left: `${item.x * 100}%`, top: `${item.y * 100}%`, "--c": avatarColor(item.from) };
         const grab = mine ? (event) => { if (event.button === 0) { event.stopPropagation(); event.preventDefault(); onGrab(item, event); } } : undefined;
+        if (item.kind === "image" && item.fx) {
+          const inPlace = FX_IN_PLACE.has(item.fx);
+          return (
+            <span
+              key={item.key}
+              className={`fxw fx-${item.fx}`}
+              style={{ "--c": avatarColor(item.from), "--x": `${item.x * 100}%`, "--y": `${item.y * 100}%`, "--w": `${item.w * 100}%`, "--h": `${item.h * 100}%` }}
+            >
+              {item.fx === "tile" && Array.from({ length: 16 }, (_, i) => <img key={i} src={item.src} alt="" draggable={false} style={{ "--i": i }} />)}
+              {item.fx === "split" && [1, 2, 4, 8].map((n) => (
+                <div key={n} style={{ gridTemplateColumns: `repeat(${n},1fr)`, gridTemplateRows: `repeat(${n},1fr)` }}>
+                  {Array.from({ length: n * n }, (_, i) => <img key={i} src={item.src} alt="" draggable={false} />)}
+                </div>
+              ))}
+              {item.fx === "rain" && Array.from({ length: 14 }, (_, i) => (
+                <img key={i} src={item.src} alt="" draggable={false} style={{ "--l": `${(i * 37) % 92}%`, "--d": `${(-(i * 0.43) % 3).toFixed(2)}s`, "--s": `${(2.2 + (i % 5) * 0.35).toFixed(2)}s` }} />
+              ))}
+              {!["tile", "split", "rain"].includes(item.fx) && (
+                <img
+                  src={item.src}
+                  alt=""
+                  draggable={false}
+                  style={inPlace && mine ? { pointerEvents: "auto", cursor: "grab" } : undefined}
+                  onMouseDown={inPlace ? grab : undefined}
+                />
+              )}
+            </span>
+          );
+        }
         if (item.kind === "image") {
           return (
             <span
@@ -233,8 +263,31 @@ export function DrawLayer({ tileRef, items, view, me, editable, onGrab, onResize
   );
 }
 
+// Modo administrador: escolher por quanto tempo fica e o efeito da imagem, direto na barra de desenho.
+function AdminDrawBar() {
+  const admin = useAdmin();
+  if (!admin.on) return null;
+  const ttlLabel = (value) => TTL_CHOICES.find(([seconds]) => seconds === value)?.[1] || `${value} s`;
+  const cycle = (kind) => {
+    const current = kind === "image" ? admin.imageTtl : admin.drawTtl;
+    const index = TTL_CHOICES.findIndex(([seconds]) => seconds === current);
+    setAdminTtl(kind, TTL_CHOICES[(index + 1) % TTL_CHOICES.length][0]);
+  };
+  return (
+    <div className="rmAdminBar" title="Modo administrador">
+      <span className="rmAdminTag">👑 ADMIN</span>
+      <button onClick={() => cycle("draw")} title="Quanto tempo desenho, texto, seta e figurinha ficam na tela (clique para trocar)">✏️ {ttlLabel(admin.drawTtl)}</button>
+      <button onClick={() => cycle("image")} title="Quanto tempo a imagem fica na tela (clique para trocar)">🖼️ {ttlLabel(admin.imageTtl)}</button>
+      <select value={admin.imageFx} onChange={(e) => setAdminPref({ imageFx: e.target.value })} title="Efeito da próxima imagem">
+        {FX_CHOICES.map(([id, label, emoji]) => <option key={id || "none"} value={id}>{emoji} {label}</option>)}
+      </select>
+    </div>
+  );
+}
+
 export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear, onClose }) {
   const fileRef = useRef(null);
+  const admin = useAdmin();
   return (
     <div className="rmDrawBar" onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
       <button className={tool === "pen" ? "on" : ""} onClick={() => onTool("pen")} title="Caneta: arraste para desenhar"><Scribble size={16} /> Desenhar</button>
@@ -245,7 +298,8 @@ export function DrawToolbar({ tool, onTool, sticker, onSticker, onImage, onClear
       <button onClick={() => fileRef.current?.click()} title="Imagem: escolha uma (ou Ctrl+V) e arraste para onde quiser. Some 5 s depois de soltar."><ImageSquare size={16} /> Imagem</button>
       <button onClick={onClear} title="Apaga o que você colocou nesta tela"><Eraser size={16} /> Limpar</button>
       <button className="close" onClick={onClose} title="Sair do modo desenho (Esc)"><X size={15} /></button>
-      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onImage(file); }} />
+      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple={admin.on && admin.multiImage} hidden onChange={(e) => { const files = [...(e.target.files || [])].slice(0, 12); e.target.value = ""; files.forEach((file, index) => onImage(file, files.length > 1 ? index : -1)); }} />
+      <AdminDrawBar />
       {tool === "sticker" && (
         <div className="rmDrawStickers">
           {STICKERS.map((emoji) => <button key={emoji} className={emoji === sticker ? "on" : ""} onClick={() => onSticker(emoji)}>{emoji}</button>)}
@@ -966,7 +1020,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
   );
 }
 
-function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], drawings = [], me = "", pingNotice = "", audioSources = [], reduced = false, onOpenProfile }) {
+function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], drawings = [], me = "", pingNotice = "", audioSources = [], reduced = false, encoder = "", onOpenProfile }) {
   const tileRef = useRef(null);
   const volumeKey = member.clientId || member.id;
   const [volume, setVolume] = useState(() => readVolume(volumeKey));
@@ -1214,15 +1268,20 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   };
-  const placeImage = async (file) => {
+  // index >= 0: varias imagens de uma vez (modo administrador) -> cada uma num lugar aleatorio.
+  const placeImage = async (file, index = -1) => {
     try {
       const { src, width, height } = await shrinkImage(file);
       const video = tileRef.current?.querySelector("video.rmVideo");
       const vw = video?.videoWidth || 16;
       const vh = video?.videoHeight || 9;
-      const w = 0.25;
+      const spot = adminImagePlacement(index); // modo administrador: lugar e tamanho escolhidos no painel
+      const w = spot?.w || 0.25;
       const h = Math.min(0.9, (w * vw * height) / width / vh);
-      sendDraw(member.id, { op: "image", id: newDrawId(), x: 0.5, y: 0.5, w: h === 0.9 ? (0.9 * vh * width) / height / vw : w, h, src });
+      const x = spot ? spot.x : 0.5;
+      const y = spot ? spot.y : 0.5;
+      const fx = getAdmin().on ? getAdmin().imageFx : "";
+      sendDraw(member.id, { op: "image", id: newDrawId(), x, y, w: h === 0.9 ? (0.9 * vh * width) / height / vw : w, h, src, ...(fx ? { fx } : {}) });
     } catch {}
   };
   const submitText = (text) => {
@@ -1287,7 +1346,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   };
   const status = own ? "live" : stream?.status;
   const tileInfo = own
-    ? `${watchers} assistindo${detail && audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}${reduced ? " · qualidade reduzida (conexão ruim)" : ""}`
+    ? `${watchers} assistindo${detail && audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}${reduced ? " · qualidade reduzida (conexão ruim)" : ""}${encoder === "cpu" ? " · vídeo no processador (pesa mais no jogo)" : ""}`
     : detail ? statText(stream?.stats) : stream?.stats ? "" : "Conectando...";
   // "Olha aqui": Alt + clique, o botao da mira ou o menu do botao direito.
   const pingAt = (clientX, clientY) => {
@@ -1471,7 +1530,7 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
   const notWatched = liveOthers.filter((member) => !share.streams[member.id]);
   const tiles = [
     ...watchedIds.map((id) => members.find((member) => member.id === id)).filter(Boolean).map((member) => ({ member, stream: share.streams[member.id], own: false })),
-    ...(share.share ? [{ member: members.find((member) => member.id === me) || { id: me, name: "Você" }, stream: { stream: share.share.stream, hasAudio: false, status: "live" }, own: true }] : [])
+    ...(share.share ? [{ member: members.find((member) => member.id === me) || { id: me, name: "Você" }, stream: { stream: share.share.preview || share.share.stream, hasAudio: false, status: "live" }, own: true }] : [])
   ];
   const focusId = tiles.some((tile) => tile.member.id === share.focus) ? share.focus : tiles[0]?.member.id;
   const focused = tiles.find((tile) => tile.member.id === focusId);
@@ -1489,6 +1548,7 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
     pingNotice: share.pingNotice?.stream === tile.member.id ? share.pingNotice.text : "",
     audioSources: tile.own ? share.share?.audioSources || [] : [],
     reduced: tile.own ? Boolean(share.share?.reduced) : false,
+    encoder: tile.own ? share.share?.encoder || "" : "",
     onFocus: setFocus,
     onOpenProfile
   });

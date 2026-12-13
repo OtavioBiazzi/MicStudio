@@ -35,8 +35,10 @@ if (existing !== null && /Setup.*\.exe/.test(existing)) throw new Error(`A ${tag
 
 const python = path.join(root, ".venv", "Scripts", "pyinstaller.exe");
 const started = Date.now();
+// O YouTube muda com frequencia: sempre empacota o yt-dlp mais novo (e os scripts de desafio do yt-dlp-ejs).
+run(path.join(root, ".venv", "Scripts", "python.exe"), ["-m", "pip", "install", "--upgrade", "yt-dlp[default]"]);
 run("npm", ["run", "build:web"]);
-run(python, ["--noconfirm", "--clean", "--onedir", "--windowed", "--collect-all", "imageio_ffmpeg", "--collect-all", "yt_dlp", "--name", "MicFudiddoBackend", "--distpath", "backend-dist", "--workpath", "build/backend", "backend_run.py"]);
+run(python, ["--noconfirm", "--clean", "--onedir", "--windowed", "--collect-all", "imageio_ffmpeg", "--collect-all", "yt_dlp", "--collect-all", "yt_dlp_ejs", "--name", "MicFudiddoBackend", "--distpath", "backend-dist", "--workpath", "build/backend", "backend_run.py"]);
 run("node", ["build/build-audiotap.cjs"]);
 run("npx", ["electron-builder", "--win", "--publish", "never"]);
 

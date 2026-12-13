@@ -152,6 +152,8 @@ DEFAULT_APP_SETTINGS = {
     "importDestinationTabs": ["Todos"],
     "rememberLastImportTabs": True,
     "autoOrganizeBySource": False,
+    # Sons bloqueados (painel escondido): nao tocam nem pela tecla de atalho.
+    "blockedSounds": [],
 }
 
 DEFAULT_PROFILE = {
@@ -1680,6 +1682,12 @@ class AppState:
     def voice_watchdog_loop(self) -> None:
         while True:
             time.sleep(2.0)
+            # Conferencia rapida sem trava nem COM: quase sempre nao ha nada a religar.
+            running = self.engine.running
+            if running and not self.voice_problem and not self._voice_recover_failures:
+                continue
+            if not running and (not self.voice_wanted or self.monitor_only_active or self._voice_recover_failures >= 5):
+                continue
             try:
                 with self.lock:
                     with com_initialized():
@@ -2216,6 +2224,10 @@ class AppState:
         item = self.library.by_id(item_id)
         if item is None:
             raise RuntimeError("Som nao encontrado.")
+        if item.id in (self.settings.get("blockedSounds") or []):
+            with self.lock:
+                self.status = f"Som bloqueado: {item.name}"
+            return
         if not self.engine.running:
             with self.lock:
                 if not self.engine.running:
@@ -2853,6 +2865,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/window/rect":
             # Onde esta a janela que a pessoa transmite (para a marca de "apontar" cair no lugar certo).
             return audio_profiles.window_rect(data.get("hwnd"))
+        if path == "/api/screen/fullscreen":
+            # Jogo em tela cheia exclusiva esconde a camada das marcacoes: o app avisa quem desenhou.
+            return audio_profiles.exclusive_fullscreen()
         if path == "/api/profiles/running":
             return {"programs": audio_profiles.visible_window_processes()}
         if path == "/api/voice/notice-dismiss":
@@ -4051,11 +4066,24 @@ def watch_parent_process(parent_pid: int) -> None:
         return
 
     PROCESS_QUERY_INFORMATION = 0x0400
+    SYNCHRONIZE = 0x00100000
+    INFINITE = 0xFFFFFFFF
+    WAIT_OBJECT_0 = 0
     STILL_ACTIVE = 259
     kernel32 = ctypes.windll.kernel32
 
-    while True:
-        time.sleep(0.25)
+    # Espera o Windows avisar que o app fechou, sem acordar a cada 250 ms (custo zero enquanto o app esta aberto).
+    # Se o Windows nao der esse acesso, volta a conferir de tempos em tempos.
+    wait_handle = kernel32.OpenProcess(SYNCHRONIZE, False, parent_pid)
+    waited = False
+    if wait_handle:
+        try:
+            waited = kernel32.WaitForSingleObject(wait_handle, INFINITE) == WAIT_OBJECT_0
+        finally:
+            kernel32.CloseHandle(wait_handle)
+
+    while not waited:
+        time.sleep(1.0)
         handle = kernel32.OpenProcess(PROCESS_QUERY_INFORMATION, False, parent_pid)
         if not handle:
             break

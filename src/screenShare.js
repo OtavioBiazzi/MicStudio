@@ -14,13 +14,15 @@ import { adminTtlMs } from "./adminMode.js";
 import { getAPI, postAPI } from "./apiClient.js";
 
 // Qualidade igual a do Discord: resolucao + quadros por segundo.
-// Bitrate (teto por pessoa assistindo) perto do que o Discord usa: antes 1080p60 pedia ~8 Mbps e "Original" 60 fps
-// ~23 Mbps para CADA amigo, o que entupia o upload pelo Radmin. Tela parada gasta bem menos que o teto.
+// Bitrate = TETO por pessoa assistindo. Na 2.18.0 ele caiu ~30-40% (1080p30 3,5 Mbps, 1080p60 ~5 Mbps) e jogo, que
+// muda a tela inteira o tempo todo, passou a travar: com pouco bitrate o codificador derruba os quadros por segundo.
+// Voltou para os valores de antes. Isso nao entope a internet: o WebRTC mede a conexao e manda menos que o teto
+// quando ela nao aguenta, e a qualidade automatica (ADAPT_LEVELS) desce sozinha com perda de pacotes.
 export const RESOLUTIONS = [
-  { id: "720", label: "720p", width: 1280, height: 720, bitrate: 1_800_000 },
-  { id: "1080", label: "1080p", width: 1920, height: 1080, bitrate: 3_500_000 },
-  { id: "1440", label: "1440p", width: 2560, height: 1440, bitrate: 6_000_000 },
-  { id: "source", label: "Original", width: 3840, height: 2160, bitrate: 9_000_000 }
+  { id: "720", label: "720p", width: 1280, height: 720, bitrate: 2_500_000 },
+  { id: "1080", label: "1080p", width: 1920, height: 1080, bitrate: 5_000_000 },
+  { id: "1440", label: "1440p", width: 2560, height: 1440, bitrate: 9_000_000 },
+  { id: "source", label: "Original", width: 3840, height: 2160, bitrate: 14_000_000 }
 ];
 export const FRAME_RATES = [15, 30, 60];
 export const AUDIO_MODES = {
@@ -32,7 +34,7 @@ export const AUDIO_MODES = {
 export function streamPreset(resolution = "1080", fps = 30) {
   const res = RESOLUTIONS.find((item) => item.id === resolution) || RESOLUTIONS[1];
   const rate = FRAME_RATES.includes(Number(fps)) ? Number(fps) : 30;
-  const bitrate = Math.round(res.bitrate * Math.pow(rate / 30, 0.5));
+  const bitrate = Math.round(res.bitrate * Math.pow(rate / 30, 0.7));
   return { ...res, resolution: res.id, fps: rate, bitrate, label: `${res.label} · ${rate} fps` };
 }
 
@@ -974,6 +976,7 @@ function handleSignal(from, data) {
   else if (data.kind === "sb-list") receiveRemoteSoundList(from, data);
   else if (data.kind === "sb-play") receiveRemotePlay(from, data);
   else if (data.kind === "sb-stop") receiveRemoteStop(from);
+  else if (data.kind === "share-stats") receiveShareStats(from, data);
   else if (data.kind === "quality") {
     const peer = outgoing.get(from);
     if (peer) setPeerFloor(peer, data.mode === "low" ? LOW_QUALITY_LEVEL : 0);
@@ -1562,28 +1565,100 @@ export function nextAdaptLevel(peer, { lost = 0, rttMs = 0 } = {}) {
   return level;
 }
 
-async function adaptWatcher(peer) {
+async function adaptWatcher(peer, memberId = "") {
   if (!peer.videoSender || peer.pc.connectionState !== "connected" || !state.share) return;
   const report = await peer.pc.getStats();
   let lost = 0;
   let rttMs = 0;
+  let sent = null;
+  let upKbps = 0;
   report.forEach((item) => {
     if (item.type === "outbound-rtp" && item.kind === "video") {
       const kind = encoderKind(item);
       if (kind) peer.encoder = kind;
+      sent = item;
     }
     if (item.type === "remote-inbound-rtp" && item.kind === "video") {
       lost = Math.max(lost, Number(item.fractionLost) || 0);
       if (item.roundTripTime != null) rttMs = Math.max(rttMs, item.roundTripTime * 1000);
     }
-    if (item.type === "candidate-pair" && (item.nominated || item.selected) && item.state === "succeeded" && item.currentRoundTripTime != null) {
-      rttMs = Math.max(rttMs, item.currentRoundTripTime * 1000);
+    if (item.type === "candidate-pair" && (item.nominated || item.selected) && item.state === "succeeded") {
+      if (item.currentRoundTripTime != null) rttMs = Math.max(rttMs, item.currentRoundTripTime * 1000);
+      if (item.availableOutgoingBitrate) upKbps = Math.round(item.availableOutgoingBitrate / 1000);
     }
   });
   const level = nextAdaptLevel(peer, { lost, rttMs });
   if (level !== peer.level) {
     peer.level = level;
     await applyEncoding(peer.videoSender, streamPreset(state.share.resolution, state.share.fps), level);
+  }
+  // O que segura o video deste lado: "cpu" (o PC nao da conta de codificar), "bandwidth" (a internet de envio) ou nada.
+  peer.limit = ["cpu", "bandwidth"].includes(sent?.qualityLimitationReason) ? sent.qualityLimitationReason : "";
+  // Conta para quem assiste como o video sai daqui, para ele saber se o problema e a rede, este PC ou o PC dele.
+  // A cada 2 s e bem pequeno; versoes antigas ignoram.
+  peer.statsTick = (peer.statsTick || 0) + 1;
+  if (memberId && peer.statsTick % 2 === 0) {
+    signal(memberId, {
+      kind: "share-stats",
+      fps: Math.round(sent?.framesPerSecond || 0),
+      target: state.share.fps,
+      limit: peer.limit,
+      upKbps,
+      level: peer.level || 0,
+      enc: peer.encoder || ""
+    });
+  }
+}
+
+// Quem assiste: guarda o que quem transmite contou (ver adaptWatcher).
+function receiveShareStats(from, data) {
+  const peer = incoming.get(from);
+  if (!peer) return;
+  const num = (value, max) => Math.max(0, Math.min(max, Math.round(Number(value) || 0)));
+  peer.src = {
+    fps: num(data?.fps, 240),
+    target: num(data?.target, 240),
+    limit: ["cpu", "bandwidth"].includes(data?.limit) ? data.limit : "",
+    upKbps: num(data?.upKbps, 1_000_000),
+    level: num(data?.level, ADAPT_LEVELS.length - 1),
+    enc: data?.enc === "cpu" || data?.enc === "gpu" ? data.enc : "",
+    at: Date.now()
+  };
+}
+
+// Por que a tela de alguem esta travando? Junta o que este PC mede (perda, ping, quadros que chegam e que sao
+// mostrados) com o que o PC de quem transmite contou (src). Devolve "net" (internet/Radmin entre voces), "sharer"
+// (o PC de quem transmite), "me" (este PC) ou "ok".
+export function diagnoseShare(stats) {
+  if (!stats) return "ok";
+  const src = stats.src || null;
+  const netBad = stats.lossPct >= 3 || (stats.pingMs != null && stats.pingMs >= 250);
+  if (netBad || src?.limit === "bandwidth" || (src?.level || 0) > 0) return "net";
+  if (src?.limit === "cpu") return "sharer";
+  // Chegam quadros, mas este PC nao mostra todos (decodificar/desenhar).
+  if (stats.dropPct >= 15) return "me";
+  if (src && src.fps >= 15 && stats.fps < src.fps * 0.6) return "me";
+  if (stats.froze) return "net";
+  return "ok";
+}
+
+export function diagnoseText(cause, stats, name = "quem transmite") {
+  const src = stats?.src || null;
+  const up = src?.upKbps ? ` A internet de envio do ${name} aguenta ~${(src.upKbps / 1000).toFixed(1).replace(".", ",")} Mbps agora.` : "";
+  switch (cause) {
+    case "net": {
+      const parts = [];
+      if (stats?.lossPct >= 1) parts.push(`${stats.lossPct}% dos pacotes se perdem`);
+      if (stats?.pingMs != null && stats.pingMs >= 150) parts.push(`ping ${stats.pingMs} ms`);
+      if (src?.limit === "bandwidth") parts.push(`a internet de envio do ${name} está no limite`);
+      return `Travando pela INTERNET (ou Radmin) entre vocês${parts.length ? `: ${parts.join(", ")}` : ""}. Não é o app nem o PC.${up}`;
+    }
+    case "sharer":
+      return `A internet está boa, mas o PC do ${name} não está dando conta de codificar o vídeo (processador${src?.enc === "cpu" ? ", sem usar a placa de vídeo" : ""}). Baixar a resolução ou os fps da transmissão ajuda.`;
+    case "me":
+      return `A internet e o PC do ${name} estão bem: é este PC que não está dando conta de mostrar o vídeo (${stats?.fps || 0} fps aqui${src?.fps ? ` de ${src.fps} enviados` : ""}).`;
+    default:
+      return `Tudo certo: internet e PCs dando conta.${up}`;
   }
 }
 
@@ -1846,6 +1921,12 @@ async function readStats(pc, bytes) {
   const lostNow = Math.max(0, (rtp.packetsLost || 0) - (bytes.lost || 0));
   const receivedNow = Math.max(0, (rtp.packetsReceived || 0) - (bytes.received || 0));
   const froze = bytes.at ? (rtp.freezeCount || 0) > (bytes.freezes || 0) : false;
+  // Quadros que chegaram mas este PC jogou fora (nao deu tempo de decodificar/mostrar).
+  const decodedNow = Math.max(0, (rtp.framesDecoded || 0) - (bytes.decoded || 0));
+  const droppedNow = Math.max(0, (rtp.framesDropped || 0) - (bytes.dropped || 0));
+  const dropPct = bytes.at && decodedNow + droppedNow >= 10 ? Math.round((droppedNow / (decodedNow + droppedNow)) * 100) : 0;
+  bytes.decoded = rtp.framesDecoded || 0;
+  bytes.dropped = rtp.framesDropped || 0;
   bytes.value = rtp.bytesReceived;
   bytes.at = now;
   bytes.lost = rtp.packetsLost || 0;
@@ -1860,6 +1941,8 @@ async function readStats(pc, bytes) {
     kbps,
     pingMs,
     lossPct,
+    dropPct,
+    froze,
     quality: connectionQuality({ lossPct, pingMs, froze })
   };
 }
@@ -1882,15 +1965,27 @@ function ensureStats() {
     for (const [id, peer] of incoming) {
       try {
         const stats = await readStats(peer.pc, peer.bytes);
+        if (stats) {
+          if (peer.src && Date.now() - peer.src.at < 6000) stats.src = peer.src;
+          // So troca o aviso depois de 3 leituras iguais (3 s), para nao ficar piscando.
+          const now = diagnoseShare(stats);
+          peer.causeRun = now === peer.causeNext ? (peer.causeRun || 0) + 1 : 1;
+          peer.causeNext = now;
+          if (peer.causeRun >= 3) peer.cause = now;
+          stats.cause = peer.cause || "ok";
+        }
         if (stats && incoming.get(id) === peer) patchStream(id, peer.pc.connectionState === "connected" ? { stats, status: "live" } : { stats });
       } catch {}
     }
-    for (const peer of outgoing.values()) {
-      try { await adaptWatcher(peer); } catch {}
+    for (const [id, peer] of outgoing) {
+      try { await adaptWatcher(peer, id); } catch {}
     }
     if (state.share) {
       const reduced = [...outgoing.values()].some((peer) => peer.level > (peer.minLevel || 0)); // "leve" pedido por quem assiste nao conta
       if (Boolean(state.share.reduced) !== reduced) setState({ share: { ...state.share, reduced } });
+      const limits = [...outgoing.values()].map((peer) => peer.limit).filter(Boolean);
+      const limit = limits.includes("cpu") ? "cpu" : limits[0] || "";
+      if ((state.share.limit || "") !== limit) setState({ share: { ...state.share, limit } });
       const kinds = [...outgoing.values()].map((peer) => peer.encoder).filter(Boolean);
       const encoder = kinds.includes("cpu") ? "cpu" : kinds[0] || "";
       if (encoder && state.share.encoder !== encoder) {

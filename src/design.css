@@ -2078,3 +2078,9 @@ body.resizingSidebar, body.resizingSidebar * { cursor: col-resize !important; us
 .rmDrawTroll.sound { left: auto; top: auto; right: 10px; bottom: 10px; transform: none; animation: none; }
 @keyframes rmTroll { from { transform: translate(-50%, -50%) rotate(-4deg); } to { transform: translate(-50%, -50%) rotate(4deg) scale(1.06); } }
 @media (max-width: 720px) { .rmAdmCols { grid-template-columns: 1fr; } }
+
+/* Por que a tela trava: internet, PC de quem transmite ou este PC (passe o mouse para ver os numeros). */
+.rmCause { cursor: help; }
+.rmCause.net { background: rgba(237, 66, 69, .9); color: #fff; }
+.rmCause.sharer { background: rgba(250, 166, 26, .9); }
+.rmCause.me { background: rgba(77, 150, 255, .9); color: #fff; }

@@ -94,13 +94,30 @@ test("identifica se o video e codificado pela placa de video ou pelo processador
   assert.equal(encoderKind(null), "");
 });
 
-test("bitrate perto do Discord e menor por pessoa quando muita gente assiste", async () => {
+test("bitrate volta ao de antes da 2.18.0 (jogo travava) e cai por pessoa quando muita gente assiste", async () => {
   const { watcherShare } = await import("../src/screenShare.js");
-  assert.equal(streamPreset("1080", 30).bitrate, 3_500_000);
-  assert.ok(streamPreset("1080", 60).bitrate <= 5_000_000);
-  assert.ok(streamPreset("source", 60).bitrate <= 13_000_000);
+  assert.equal(streamPreset("1080", 30).bitrate, 5_000_000);
+  assert.equal(streamPreset("1080", 60).bitrate, Math.round(5_000_000 * Math.pow(2, 0.7)));
   assert.equal(watcherShare(1), 1);
   assert.equal(watcherShare(3), 0.8);
   assert.equal(watcherShare(6), 0.65);
-  assert.equal(adaptedEncoding(streamPreset("1080", 30), 0, 6).maxBitrate, Math.round(3_500_000 * 0.65));
+  assert.equal(adaptedEncoding(streamPreset("1080", 30), 0, 6).maxBitrate, Math.round(5_000_000 * 0.65));
+});
+
+test("diz se a tela trava pela internet, pelo PC de quem transmite ou por este PC", async () => {
+  const { diagnoseShare, diagnoseText } = await import("../src/screenShare.js");
+  const good = { fps: 30, lossPct: 0, pingMs: 40, dropPct: 0, froze: false };
+  assert.equal(diagnoseShare(null), "ok");
+  assert.equal(diagnoseShare(good), "ok");
+  assert.equal(diagnoseShare({ ...good, lossPct: 5 }), "net");
+  assert.equal(diagnoseShare({ ...good, pingMs: 400 }), "net");
+  assert.equal(diagnoseShare({ ...good, src: { fps: 30, target: 30, limit: "bandwidth", level: 0 } }), "net");
+  assert.equal(diagnoseShare({ ...good, src: { fps: 30, target: 30, limit: "", level: 2 } }), "net", "qualidade ja reduzida pela rede");
+  assert.equal(diagnoseShare({ ...good, fps: 12, src: { fps: 12, target: 60, limit: "cpu", level: 0 } }), "sharer");
+  assert.equal(diagnoseShare({ ...good, fps: 12, src: { fps: 58, target: 60, limit: "", level: 0 } }), "me");
+  assert.equal(diagnoseShare({ ...good, dropPct: 30 }), "me");
+  assert.equal(diagnoseShare({ ...good, fps: 5, src: { fps: 5, target: 30, limit: "", level: 0 } }), "ok", "tela parada manda poucos quadros e esta tudo bem");
+  assert.equal(diagnoseShare({ ...good, froze: true }), "net");
+  assert.match(diagnoseText("net", { lossPct: 5, pingMs: 40, src: { upKbps: 1800 } }, "Joao"), /INTERNET.*5% .*1,8 Mbps/);
+  assert.match(diagnoseText("sharer", { src: { enc: "cpu" } }, "Joao"), /PC do Joao/);
 });

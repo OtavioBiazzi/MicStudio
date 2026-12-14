@@ -1644,6 +1644,12 @@ export function AdvancedSoundEditorModal({ state, selected, onClose, call, setTo
 }
 
 export const LOCAL_CHANGELOGS = {
+  "v2.18.4": `### Versão 2.18.4
+
+- **Tela compartilhada lisa de novo em jogo:** na 2.18.0 a qualidade máxima do vídeo tinha caído e, em jogo, a tela começava a pular quadros. Voltou ao que era antes. Quando a internet não aguenta, o app continua baixando a qualidade sozinho.
+- **Por que está travando?** Quando a tela de um amigo trava, aparece uma etiqueta: 🌐 INTERNET (a conexão entre vocês), 🖥️ PC DELE (o PC de quem transmite não dá conta) ou 💻 SEU PC (o seu PC não dá conta de mostrar). Passe o mouse para ver os números. Os dois precisam estar na 2.18.4.
+- **Para quem transmite:** o rodapé da sua tela avisa quando a sua internet de envio ou o seu PC estão no limite.
+`,
   "v2.18.3": `### Versão 2.18.3
 
 - **Um botão só:** o lápis da sua tela na sala ("Desenhos na minha tela") agora controla tudo que os amigos mandam para a sua tela, inclusive os sons. Desligou o lápis, não aparece nada e não toca nada. O botão separado de sons saiu.

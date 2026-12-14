@@ -17,7 +17,7 @@ import {
   saveHostPrefs, startShare, stopShare, watch, unwatch, setFocus, sendChat, setChatVisible, kickMember, readVolume,
   saveVolume, clearScreenShareError, installScreenShareBridge, REACTIONS, react, sendImage, sendSound, saveSoundToDisk,
   saveImageToDisk, sendAudioBlob, sendPing, setWatchQuality, deleteChat, myClientId, myName, mentionsName,
-  pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat, sendDraw, clearMyScreenDrawings,
+  pingOverlayEnabled, setPingOverlayEnabled, sendMediaFile, editChat, sendDraw, clearMyScreenDrawings, diagnoseText,
   requestRemoteSounds, playRemoteSound, stopRemoteSounds, sendSoundToScreen
 } from "../screenShare";
 import { getAPI, postAPI } from "../apiClient.js";
@@ -499,14 +499,23 @@ const SIGNAL_TEXT = {
   bad: "Conexão ruim (Radmin/internet). A qualidade baixa sozinha para não travar."
 };
 
-function SignalBars({ quality, stats = null }) {
+function SignalBars({ quality, stats = null, name = "" }) {
   if (!quality) return null;
-  const text = stats ? `${SIGNAL_TEXT[quality]}\n${statText(stats)}` : SIGNAL_TEXT[quality];
+  const text = stats ? `${SIGNAL_TEXT[quality]}\n${statText(stats)}\n${diagnoseText(stats.cause, stats, name)}` : SIGNAL_TEXT[quality];
   return (
     <span className={`rmSignal ${quality}`} title={text} aria-label={SIGNAL_TEXT[quality]}>
       <i /><i /><i />
     </span>
   );
+}
+
+// Aviso de por que esta travando: internet entre voces, PC de quem transmite ou este PC. Passe o mouse para detalhes.
+const CAUSE_TAG = { net: "🌐 INTERNET", sharer: "🖥️ PC DELE", me: "💻 SEU PC" };
+function CauseTag({ stats, name }) {
+  const label = CAUSE_TAG[stats?.cause];
+  if (!label) return null;
+  const text = diagnoseText(stats.cause, stats, name);
+  return <span className={`rmTag rmCause ${stats.cause}`} title={`${text}\n${statText(stats)}`} aria-label={text}>{label}</span>;
 }
 
 // ---------- guia ----------
@@ -1180,7 +1189,7 @@ function TileMenu({ x, y, member, own, live, volume, muted, previewHidden, onTog
   );
 }
 
-function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], drawings = [], me = "", pingNotice = "", audioSources = [], reduced = false, encoder = "", onOpenProfile }) {
+function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 0, viewerIds = [], members = [], pings = [], drawings = [], me = "", pingNotice = "", audioSources = [], reduced = false, encoder = "", limit = "", onOpenProfile }) {
   const tileRef = useRef(null);
   const volumeKey = member.clientId || member.id;
   const [volume, setVolume] = useState(() => readVolume(volumeKey));
@@ -1534,7 +1543,7 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
   };
   const status = own ? "live" : stream?.status;
   const tileInfo = own
-    ? `${watchers} assistindo${detail && audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}${reduced ? " · qualidade reduzida (conexão ruim)" : ""}${encoder === "cpu" ? " · vídeo no processador (pesa mais no jogo)" : ""}`
+    ? `${watchers} assistindo${detail && audioSources.length ? ` · som: ${audioSources.join(", ")}` : ""}${reduced ? " · qualidade reduzida (conexão ruim)" : ""}${encoder === "cpu" ? " · vídeo no processador (pesa mais no jogo)" : ""}${limit === "bandwidth" ? " · sua internet de envio está no limite" : limit === "cpu" ? " · seu PC não está dando conta de codificar" : ""}`
     : detail ? statText(stream?.stats) : stream?.stats ? "" : "Conectando...";
   // "Olha aqui": Alt + clique, o botao da mira ou o menu do botao direito.
   const pingAt = (clientX, clientY) => {
@@ -1642,7 +1651,8 @@ function StreamTile({ member, stream, focused, onFocus, own = false, watchers = 
         <span className="rmTileName">
           <span className="rmLivePill small"><span className="ssDot" /> AO VIVO</span>
           <b>{own ? "Você" : member.name}</b>
-          {!own && <SignalBars quality={stream?.stats?.quality} stats={stream?.stats} />}
+          {!own && <SignalBars quality={stream?.stats?.quality} stats={stream?.stats} name={member.name} />}
+          {!own && status === "live" && <CauseTag stats={stream?.stats} name={member.name} />}
           <ViewerStack ids={viewerIds} members={members} />
           {!own && stream?.quality === "low" && <span className="rmTag" title="Qualidade leve ligada (clique com o botão direito para mudar)">LEVE</span>}
           {tileInfo && <small>{tileInfo}</small>}
@@ -1737,6 +1747,7 @@ function Stage({ share, setToast, onShare, onOpenProfile }) {
     audioSources: tile.own ? share.share?.audioSources || [] : [],
     reduced: tile.own ? Boolean(share.share?.reduced) : false,
     encoder: tile.own ? share.share?.encoder || "" : "",
+    limit: tile.own ? share.share?.limit || "" : "",
     onFocus: setFocus,
     onOpenProfile
   });
